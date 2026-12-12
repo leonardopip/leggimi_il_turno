@@ -2051,3 +2051,48 @@ code {
     width: 100%;
   }
 }
+
+/* ==================== OTTIMIZZAZIONE MOBILE FASE 1 (CONTINUA IMMEDIATO) ==================== */
+@media (max-width: 640px) {
+  #phase-1 .dropzone {
+    padding: 18px 14px;
+  }
+
+  #phase-1 .summary-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  #phase-1 .stat-card {
+    padding: 10px 6px;
+  }
+
+  #phase-1 .stat-value {
+    font-size: 1.15rem;
+  }
+
+  #phase-1 .stat-label {
+    font-size: 0.72rem;
+  }
+
+  /* Barra fissa in basso quando il file è caricato e Continua è pronto */
+  #phase-1.active .phase-footer {
+    position: sticky;
+    bottom: 10px;
+    z-index: 20;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(6px);
+    padding: 10px 12px;
+    border-radius: 12px;
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.12);
+    border: 1px solid #cbd5e1;
+    margin-top: 14px;
+  }
+
+  #phase-1.active #btn-to-phase-2:not(:disabled) {
+    width: 100%;
+    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.3);
+  }
+}
+

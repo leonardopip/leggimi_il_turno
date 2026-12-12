@@ -252,13 +252,21 @@
 
     if (isFromFile) {
       setDropzoneVisual('ready', `File caricato: ${label}`, `${parsed.months.length} mesi · ${parsed.studentCount} profili/schemi trovati`);
+      // Chiude sempre l'eventuale pannello manuale/rotazione aperto su mobile
+      openManualFallback(false);
     }
+
     showStatus(statusEl, 'success', `Schema <strong>${escapeHtml(label)}</strong> pronto! Premi <strong>Continua →</strong> per procedere.`);
     nextBtn.disabled = parsed.assignments.length === 0;
+
     if (parsed.assignments.length > 0) {
       unlockStep(2);
-      nextBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      // Su smartphone porta in primo piano la conferma + il bottone Continua
+      setTimeout(() => {
+        statusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
     }
+
   }
 
   async function handleSelectedFile(file) {
