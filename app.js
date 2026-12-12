@@ -123,8 +123,9 @@
     document.querySelectorAll('.step-item').forEach((btn) => {
       const s = Number(btn.dataset.step);
       btn.disabled = s > state.maxUnlockedStep;
-      btn.classList.toggle('active', s === step);
-      btn.classList.toggle('done', s < step && s <= state.maxUnlockedStep);
+      const isActive = s === step || (step === 3 && s === 4);
+      btn.classList.toggle('active', isActive);
+      btn.classList.toggle('done', s < step && s <= state.maxUnlockedStep && !isActive);
     });
 
     if (step === 2) setupPhase2();
@@ -391,9 +392,11 @@
       if (state.assignments.length > 0 && state.student) {
         profileBox.classList.remove('hidden');
         $('btn-to-phase-3').disabled = false;
+        $('btn-direct-to-calendar').disabled = false;
       } else {
         profileBox.classList.add('hidden');
         $('btn-to-phase-3').disabled = true;
+        $('btn-direct-to-calendar').disabled = true;
       }
     } else {
       $('p2-desc').textContent = 'Inserisci (facoltativamente) il tuo nome per intestare il calendario sul telefono, oppure prosegui subito.';
@@ -421,6 +424,7 @@
       showStatus(feedback, 'error', 'Nessuna corrispondenza trovata. Prova a selezionare il tuo nome dal menu a tendina o controlla ID/Nome.');
       profileBox.classList.add('hidden');
       nextBtn.disabled = true;
+      $('btn-direct-to-calendar').disabled = true;
       return;
     }
 
@@ -443,7 +447,9 @@
     profileBox.classList.remove('hidden');
 
     renderAssignmentsList();
-    nextBtn.disabled = state.assignments.length === 0;
+    const hasEnabled = state.assignments.some((a) => a.enabled);
+    nextBtn.disabled = !hasEnabled;
+    $('btn-direct-to-calendar').disabled = !hasEnabled;
     if (state.assignments.length > 0) {
       unlockStep(3);
       unlockStep(4);
@@ -483,7 +489,9 @@
       cb.addEventListener('change', () => {
         assign.enabled = cb.checked;
         card.classList.toggle('inactive', !assign.enabled);
-        $('btn-to-phase-3').disabled = !state.assignments.some((a) => a.enabled);
+        const anyEnabled = state.assignments.some((a) => a.enabled);
+        $('btn-to-phase-3').disabled = !anyEnabled;
+        $('btn-direct-to-calendar').disabled = !anyEnabled;
       });
       container.appendChild(card);
     }
@@ -776,7 +784,7 @@
     renderAlarmsMiniList();
   }
 
-  function renderSplitShiftExports() {
+    function renderSplitShiftExports() {
     const box = $('split-ics-box');
     const btns = $('split-ics-buttons');
     if (!box || !btns || !state.calendarResult) return;
@@ -791,12 +799,14 @@
     btns.innerHTML = '';
     for (const [code, count] of entries) {
       const def = state.shiftTypes[code] || TurniEngine.createShiftType(code, 0);
+      const color = def.color || '#0f766e';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-shift-ics';
+      btn.style.borderLeft = `5px solid ${color}`;
       btn.innerHTML = `
-        <span class="color-swatch-dot" style="background:${escapeHtml(def.color || '#0f766e')};"></span>
-        <span>⬇ Solo ${escapeHtml(def.name)} (${escapeHtml(code)}) · ${count}</span>
+        <span class="color-swatch-dot" style="background:${escapeHtml(color)};"></span>
+        <span>⬇ ${escapeHtml(def.name)} (${escapeHtml(code)}) · <strong>${count}</strong></span>
       `;
       btn.addEventListener('click', () => {
         const ics = TurniEngine.buildIcsForShiftCode(state.calendarResult.events, code, state.student, {
@@ -809,6 +819,7 @@
     }
     box.classList.remove('hidden');
   }
+
 
   function renderLegend() {
     const leg = $('calendar-legend');
@@ -1227,6 +1238,7 @@
       if ($('select-roster-entity').value) handleIdentitySearch(new Event('submit'));
     });
     $('btn-to-phase-3').addEventListener('click', () => goToStep(3));
+    $('btn-direct-to-calendar').addEventListener('click', () => goToStep(4));
 
     // Fase 3
     $('h12-pattern').addEventListener('change', () => {
@@ -1321,22 +1333,8 @@
         $('btn-copy-alarms').textContent = '✓ Copiato!';
         setTimeout(() => { $('btn-copy-alarms').textContent = '📋 Copia elenco'; }, 1800);
       } catch (_) {
-        alert('Copia non riuscita dal browser. Usa il download JSON o CSV.');
-      }
-    });
-
-    $('btn-test-notification').addEventListener('click', async () => {
-      if (!('Notification' in window)) {
-        alert('Il browser non supporta le notifiche desktop/mobile.');
-        return;
-      }
-      const perm = await Notification.requestPermission();
-      if (perm === 'granted') {
-        new Notification('⏰ Prova Sveglia Turno', {
-          body: 'Sveglia di prova attivata correttamente per i tuoi turni!',
-        });
-      } else {
-        alert('Permesso notifiche non concesso.');
+        $('btn-copy-alarms').textContent = 'Usa JSON / CSV';
+        setTimeout(() => { $('btn-copy-alarms').textContent = '📋 Copia elenco'; }, 2200);
       }
     });
 

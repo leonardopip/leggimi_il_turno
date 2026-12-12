@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-  <script src="pdfParser.js" defer></script>
-  <script src="alarmsAndCalendar.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="pdfParser.js?v=5" defer></script>
+  <script src="alarmsAndCalendar.js?v=5" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -42,13 +42,8 @@
         <span class="step-label">Profilo</span>
       </button>
       <div class="step-connector" aria-hidden="true"></div>
-      <button type="button" class="step-item" data-step="3" disabled>
-        <span class="step-num">3</span>
-        <span class="step-label">Orari &amp; Avvisi</span>
-      </button>
-      <div class="step-connector" aria-hidden="true"></div>
       <button type="button" class="step-item" data-step="4" disabled>
-        <span class="step-num">4</span>
+        <span class="step-num">3</span>
         <span class="step-label">Calendario &amp; Telefono</span>
       </button>
     </nav>
@@ -57,7 +52,7 @@
       <!-- FASE 1: SOLO RICHIESTA FILE (PULITA E UGUALE SU PC E TELEFONO) -->
       <section id="phase-1" class="phase-card active" aria-labelledby="p1-title">
         <div class="phase-header">
-          <span class="phase-badge">Fase 1 di 4</span>
+          <span class="phase-badge">Fase 1 di 3</span>
           <h2 id="p1-title">Carica il file dei turni</h2>
           <p class="phase-desc">
             Seleziona o trascina qui il tuo file dei turni (<strong>PDF</strong>, <strong>CSV/Excel</strong> o <strong>JSON</strong>).
@@ -230,7 +225,7 @@
       <!-- FASE 2: IDENTIFICAZIONE / SELEZIONE PROFILO -->
       <section id="phase-2" class="phase-card" aria-labelledby="p2-title">
         <div class="phase-header">
-          <span class="phase-badge">Fase 2 di 4</span>
+          <span class="phase-badge">Fase 2 di 3</span>
           <h2 id="p2-title">Identifica il tuo profilo</h2>
           <p class="phase-desc" id="p2-desc">
             Inserisci i tuoi dati per trovare i tuoi turni nel file oppure personalizza l'intestazione del calendario.
@@ -281,16 +276,21 @@
 
         <div class="phase-footer">
           <button type="button" class="btn btn-ghost" data-goto="1">← Cambia file</button>
-          <button type="button" id="btn-to-phase-3" class="btn btn-primary btn-lg" disabled>
-            Configura orari e avvisi →
-          </button>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" id="btn-to-phase-3" class="btn btn-secondary" disabled>
+              ⚙ Personalizza orari e avvisi
+            </button>
+            <button type="button" id="btn-direct-to-calendar" class="btn btn-primary btn-lg" disabled>
+              Genera Calendario →
+            </button>
+          </div>
         </div>
       </section>
 
-      <!-- FASE 3: ORARI & AVVISI / SVEGLIE INTELLIGENTI -->
+      <!-- OPZIONE AGGIUNTIVA: ORARI & AVVISI / SVEGLIE INTELLIGENTI -->
       <section id="phase-3" class="phase-card" aria-labelledby="p3-title">
         <div class="phase-header">
-          <span class="phase-badge">Fase 3 di 4</span>
+          <span class="phase-badge">Opzione · Orari &amp; Avvisi</span>
           <h2 id="p3-title">Orari dei turni e Avvisi / Sveglie</h2>
           <p class="phase-desc">
             Imposta gli orari di inizio e fine per ciascun turno. Di default ogni evento avrà l'avviso
@@ -337,101 +337,122 @@
         <div class="preview-strip" id="alarm-live-preview"></div>
 
         <div class="phase-footer">
-          <button type="button" class="btn btn-ghost" data-goto="2">← Modifica profilo</button>
+          <button type="button" class="btn btn-ghost" data-goto="2">← Torna al profilo</button>
           <button type="button" id="btn-to-phase-4" class="btn btn-primary btn-lg">
-            Genera Calendario →
+            Applica e vai al Calendario →
           </button>
         </div>
       </section>
 
+      <!-- FASE 3 FINALE: CALENDARIO & INTEGRAZIONE TELEFONO -->
       <!-- FASE 4: CALENDARIO & INTEGRAZIONE TELEFONO -->
       <section id="phase-4" class="phase-card" aria-labelledby="p4-title">
         <div class="phase-header">
-          <span class="phase-badge">Fase 4 di 4</span>
-          <h2 id="p4-title">Il tuo Calendario &amp; Integrazione Telefono</h2>
+          <span class="phase-badge">Fase 3 di 3 · Completato</span>
+          <h2 id="p4-title">Il tuo Calendario è pronto</h2>
           <p class="phase-desc" id="p4-summary-desc">
-            Visualizza i tuoi turni, modifica eventuali giorni singoli e scarica il calendario <code>.ics</code> per il telefono.
+            Controlla l'anteprima qui sotto, tocca un giorno se vuoi modificarlo e scarica i file per il tuo telefono.
           </p>
         </div>
 
         <div id="calendar-stats" class="summary-grid stats-4"></div>
 
-        <div class="integration-hub">
-          <div class="hub-card hub-primary">
-            <div class="hub-head">
-              <span class="hub-icon" aria-hidden="true">📅</span>
-              <div>
-                <h3>1. Integra nel Calendario (Apple, Google, Outlook)</h3>
-                <p>Il file <code>.ics</code> include gli avvisi configurati (giorno prima + preavviso/sveglia) e raggruppa automaticamente gli schemi che si ripetono.</p>
+        <!-- AREA DOWNLOAD: 1. FILE UNICO + 2. PERSONALIZZAZIONE PER TURNO -->
+        <div class="p4-download-stack">
+          
+          <!-- BLOCCO 1: AZIONE PRINCIPALE (UNICO FILE) -->
+          <div class="p4-card p4-card-main">
+            <div class="p4-card-badge">Consigliato · Rapido</div>
+            <div class="p4-card-row">
+              <div class="p4-card-info">
+                <div class="p4-card-title-wrap">
+                  <span class="p4-icon" aria-hidden="true">📅</span>
+                  <h3>Scarica tutto in un unico file</h3>
+                </div>
+                <p>
+                  Contiene tutti i tuoi turni in un solo file <code>.ics</code> con avvisi preimpostati
+                  (giorno prima + preavviso) e ripetizione automatica.
+                </p>
+                <div id="recurrence-info-box" class="recurrence-info-box hidden"></div>
               </div>
-            </div>
-
-            <div id="recurrence-info-box" class="recurrence-info-box hidden"></div>
-
-            <div class="hub-options hidden">
-              <label class="checkbox-inline">
-                <input type="checkbox" id="opt-include-alarm-events" disabled />
-                Includi anche eventi dedicati <strong>"⏰ Sveglia"</strong> (disabilitato al momento)
-              </label>
-            </div>
-            <div class="hub-actions">
-              <button type="button" id="btn-download-ics" class="btn btn-primary btn-lg">
-                ⬇ Scarica Calendario Unico (.ics)
-              </button>
-            </div>
-
-            <div id="split-ics-box" class="split-ics-section hidden">
-              <span class="split-ics-label">Oppure scarica <code>.ics</code> separati per tipo di turno (per colorarli diversamente):</span>
-              <div id="split-ics-buttons" class="split-ics-buttons"></div>
-              <p class="split-ics-tip">
-                Su <strong>Google Calendar</strong> o <strong>iPhone</strong> crea un sotto-calendario per ciascun turno (es. <em>Mattina</em> giallo, <em>Pomeriggio</em> blu, <em>Notte</em> viola) e importa ogni file nel rispettivo calendario.
-              </p>
+              <div class="p4-card-cta">
+                <button type="button" id="btn-download-ics" class="btn btn-primary btn-lg">
+                  ⬇ Scarica file unico (.ics)
+                </button>
+              </div>
             </div>
           </div>
 
-          <div class="hub-card">
-            <div class="hub-head">
-              <span class="hub-icon" aria-hidden="true">📱</span>
+          <!-- BLOCCO 2: PER UNA MAGGIORE PERSONALIZZAZIONE (FILE DIVISI PER COLORE) -->
+          <div id="split-ics-box" class="p4-card p4-card-custom hidden">
+            <div class="p4-card-title-wrap">
+              <span class="p4-icon" aria-hidden="true">🎨</span>
               <div>
-                <h3>2. Sveglie Vere nell'Orologio del Telefono</h3>
-                <p>Oltre alle notifiche del calendario, puoi creare sveglie automatiche nell'app Orologio:</p>
+                <h3>Per una maggiore personalizzazione (Colori separati)</h3>
+                <p class="p4-sub">
+                  Google Calendar e Apple Calendar assegnano un solo colore per ogni file importato.
+                  Scarica i turni separatamente per importarli in sotto-calendari con colori diversi:
+                </p>
               </div>
             </div>
 
+            <div id="split-ics-buttons" class="split-ics-buttons"></div>
+
+            <div class="p4-mini-howto">
+              <strong>Come fare in 30 secondi:</strong> crea un calendario dedicato per ogni turno sul telefono (es. <em>Mattina</em> giallo, <em>Pomeriggio</em> blu, <em>Notte</em> viola) e importa ciascun file nel calendario corrispondente.
+            </div>
+          </div>
+
+          <!-- BLOCCO 3: TUTORIAL EXTRA SVEGLIE (INLINE, NESSUN POP-UP) -->
+          <div class="p4-card p4-card-tutorial">
+            <div class="p4-tutorial-header">
+              <span class="p4-tutorial-tag">Tutorial Extra · Dopo il download</span>
+              <h3>⏰ Vuoi che suoni una sveglia vera nell'app Orologio?</h3>
+              <p>
+                I file <code>.ics</code> appena scaricati attivano già le notifiche del calendario. Se vuoi che il telefono crei
+                automaticamente anche una <strong>sveglia sonora</strong> prima di ogni turno (che suona anche con il silenzioso), segui questa guida una volta sola:
+              </p>
+            </div>
+
             <div class="phone-tabs" role="tablist">
-              <button type="button" class="tab-btn active" data-tab="ios" role="tab" aria-selected="true">iPhone (Comandi Rapidi)</button>
-              <button type="button" class="tab-btn" data-tab="android" role="tab" aria-selected="false">Android (MacroDroid)</button>
-              <button type="button" class="tab-btn" data-tab="list" role="tab" aria-selected="false">Lista / JSON / CSV</button>
+              <button type="button" class="tab-btn active" data-tab="ios" role="tab" aria-selected="true">🍎 iPhone (Comandi Rapidi)</button>
+              <button type="button" class="tab-btn" data-tab="android" role="tab" aria-selected="false">🤖 Android (MacroDroid)</button>
+              <button type="button" class="tab-btn" data-tab="list" role="tab" aria-selected="false">📋 Lista Orari (CSV / JSON)</button>
             </div>
 
             <div class="tab-panel active" id="tab-ios">
               <ol class="guide-steps">
-                <li>Importa il file <code>.ics</code> (con opzione <strong>"⏰ Sveglia"</strong> attiva) su <strong>Calendario iPhone</strong>.</li>
-                <li>Apri <strong>Comandi Rapidi</strong> → <strong>Automazione</strong> → <strong>+</strong> → <strong>Ora del giorno</strong> (es. <code>20:30</code>).</li>
-                <li>Aggiungi <strong>Trova eventi calendario</strong>: <em>Data di inizio è Domani</em> e <em>Titolo contiene</em> <code>⏰ Sveglia</code>.</li>
-                <li>Aggiungi <strong>Ripeti con ciascuno</strong> → <strong>Crea sveglia</strong> alle <em>Data di inizio</em> dell'evento.</li>
+                <li><strong>Importa il calendario:</strong> apri i file <code>.ics</code> scaricati e salvali nell'app Calendario di iOS.</li>
+                <li><strong>Crea l'automazione:</strong> apri l'app <strong>Comandi Rapidi</strong> → scheda <strong>Automazione</strong> → <strong>+</strong> → <strong>Ora del giorno</strong> (imposta es. <code>20:30</code> ogni giorno).</li>
+                <li><strong>Cerca i turni di domani:</strong> aggiungi l'azione <strong>Trova eventi calendario</strong> con filtro <em>Data di inizio è Domani</em> e <em>Titolo inizia con</em> <code>Turno</code>.</li>
+                <li><strong>Imposta la sveglia:</strong> aggiungi <strong>Ripeti con ciascuno</strong> → <strong>Regola data</strong> (sottrai ad es. <code>1 ora</code> dalla <em>Data di inizio</em>) → <strong>Crea sveglia</strong> a quell'orario.</li>
               </ol>
             </div>
 
             <div class="tab-panel" id="tab-android">
               <ol class="guide-steps">
-                <li>Importa il file <code>.ics</code> in <strong>Google Calendar</strong>: riceverai già gli avvisi impostati (giorno prima e prima del turno).</li>
-                <li>Per una sveglia dell'app Orologio: in <strong>MacroDroid</strong> usa Trigger <em>Evento Calendario</em> (titolo contiene <code>⏰ Sveglia</code>, anticipo <code>0 min</code>) → Azione <em>Imposta Sveglia</em>.</li>
+                <li><strong>Importa il calendario:</strong> importa i file <code>.ics</code> in <strong>Google Calendar</strong> sul telefono.</li>
+                <li><strong>Imposta il trigger:</strong> apri <strong>MacroDroid</strong> (gratuito) → <strong>Aggiungi Macro</strong> → Trigger <strong>Evento Calendario</strong> (seleziona il calendario dei turni, titolo contiene <code>Turno</code>, anticipo es. <code>60 minuti</code> prima).</li>
+                <li><strong>Imposta la sveglia:</strong> in <em>Azioni</em> scegli <strong>Imposta Sveglia / Timer</strong> per far suonare l'Orologio Android automaticamente.</li>
               </ol>
-              <div class="hub-actions compact">
-                <button type="button" id="btn-test-notification" class="btn btn-secondary btn-sm">🔔 Prova notifica browser</button>
-              </div>
             </div>
 
             <div class="tab-panel" id="tab-list">
+              <p class="p4-sub" style="margin-bottom:10px;">Preferisci controllare o importare manualmente solo l'elenco degli orari delle sveglie?</p>
               <div class="hub-actions compact">
                 <button type="button" id="btn-download-json" class="btn btn-secondary btn-sm">⬇ Scarica sveglie.json</button>
                 <button type="button" id="btn-download-csv" class="btn btn-secondary btn-sm">⬇ Scarica sveglie.csv</button>
-                <button type="button" id="btn-copy-alarms" class="btn btn-secondary btn-sm">📋 Copia elenco</button>
+                <button type="button" id="btn-copy-alarms" class="btn btn-secondary btn-sm">📋 Copia elenco testuale</button>
               </div>
               <div id="alarms-mini-list" class="alarms-mini-list"></div>
             </div>
           </div>
+
+        </div>
+
+        <!-- ANTEPRIMA INTERATTIVA DEL CALENDARIO -->
+        <div class="p4-preview-divider">
+          <span>Anteprima Calendario (clicca su un giorno per modificarlo)</span>
         </div>
 
         <div class="calendar-toolbar">
@@ -458,8 +479,8 @@
         <div id="calendar-list-view" class="calendar-list-wrap hidden"></div>
 
         <div class="phase-footer">
-          <button type="button" class="btn btn-ghost" data-goto="3">← Modifica orari o avvisi</button>
-          <button type="button" id="btn-start-over" class="btn btn-secondary">Carica un altro file</button>
+          <button type="button" class="btn btn-secondary" data-goto="3">⚙ Personalizza orari o avvisi (opzionale)</button>
+          <button type="button" id="btn-start-over" class="btn btn-ghost">Carica un altro file</button>
         </div>
       </section>
     </main>

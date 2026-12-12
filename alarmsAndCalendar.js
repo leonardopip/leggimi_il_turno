@@ -661,40 +661,6 @@
     lines.push('END:VEVENT');
   }
 
-  function emitAlarmVEvent(lines, dtstamp, ev, recurrence) {
-    const alarmStartMin = timeToMinutes(ev.alarmTime);
-    const alarmEnd = minutesToTime(alarmStartMin + 5);
-    const startDate = recurrence ? recurrence.startDateISO : ev.alarmDate;
-    const endDate = alarmEnd.dayOffset > 0 ? addDaysISO(startDate, alarmEnd.dayOffset) : startDate;
-
-    const uidBase = recurrence
-      ? `alarm-series-${ev.id}-${recurrence.startDateISO}-${recurrence.endDateISO}`
-      : `alarm-${ev.id}`;
-    const uid = `${uidBase.replace(/[^a-zA-Z0-9-]/g, '')}@leggimiilturno`;
-
-    lines.push('BEGIN:VEVENT');
-    lines.push(`UID:${uid}`);
-    lines.push(`DTSTAMP:${dtstamp}`);
-    lines.push(`DTSTART;TZID=Europe/Rome:${toIcsDateTime(startDate, ev.alarmTime)}`);
-    lines.push(`DTEND;TZID=Europe/Rome:${toIcsDateTime(endDate, alarmEnd.time)}`);
-    if (recurrence) {
-      lines.push(`RRULE:${recurrence.rrule};UNTIL=${toIcsUntilUtc(recurrence.endDateISO, ev.alarmTime)}`);
-      if (recurrence.exdateISOs && recurrence.exdateISOs.length > 0) {
-        const exList = recurrence.exdateISOs.map((d) => toIcsDateTime(d, ev.alarmTime)).join(',');
-        lines.push(`EXDATE;TZID=Europe/Rome:${exList}`);
-      }
-    }
-    lines.push(`SUMMARY:${escapeIcsText(`⏰ Sveglia ${ev.shiftName} (${ev.shiftStartTime})`)}`);
-    if (ev.hospital || ev.unit) lines.push(`LOCATION:${escapeIcsText(ev.hospital || ev.unit)}`);
-    lines.push(`DESCRIPTION:${escapeIcsText(`Sveglia automatica per turno ${ev.shiftName} delle ${ev.shiftStartTime}.`)}`);
-    lines.push('BEGIN:VALARM');
-    lines.push('ACTION:DISPLAY');
-    lines.push(`DESCRIPTION:${escapeIcsText(`⏰ Sveglia ${ev.shiftName}`)}`);
-    lines.push('TRIGGER:PT0M');
-    lines.push('END:VALARM');
-    lines.push('END:VEVENT');
-  }
-
   /**
    * Genera un file .ics separato filtrato per uno specifico codice turno (es. solo M, solo P, solo N),
    * così l'utente può importarlo in sotto-calendari colorati diversamente su Google Calendar / Apple Calendar.
@@ -709,7 +675,6 @@
 
     return buildIcsContent(filtered, profile, {
       includeShiftEvents: true,
-      includeAlarmEvents: false,
       useRecurrence: opts.useRecurrence !== false,
       calendarName: calTitle,
       calendarColorHex: opts.calendarColorHex || shiftType.color || null,
@@ -776,27 +741,6 @@
       } else {
         for (const ev of events) {
           emitShiftVEvent(lines, dtstamp, ev, profile, null);
-        }
-      }
-    }
-
-    if (opts.includeAlarmEvents) {
-      const alarmEvents = events.filter((e) => e.alarmEnabled && e.alarmDate && e.alarmTime);
-      if (opts.useRecurrence) {
-        const alarmGroups = new Map();
-        for (const ev of alarmEvents) {
-          const sig = `${ev.shiftCode}|${ev.alarmTime}|${ev.shiftStartTime}|${ev.unit}|${ev.hospital}`;
-          if (!alarmGroups.has(sig)) alarmGroups.set(sig, []);
-          alarmGroups.get(sig).push(ev);
-        }
-        for (const list of alarmGroups.values()) {
-          const { series, singles } = compressDateGroup(list, 'alarmDate');
-          for (const s of series) emitAlarmVEvent(lines, dtstamp, s.sample, s);
-          for (const ev of singles) emitAlarmVEvent(lines, dtstamp, ev, null);
-        }
-      } else {
-        for (const ev of alarmEvents) {
-          emitAlarmVEvent(lines, dtstamp, ev, null);
         }
       }
     }
