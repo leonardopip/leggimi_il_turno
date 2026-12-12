@@ -1,15 +1,15 @@
 /**
  * app.js
- * Interfaccia universale a 4 fasi per qualsiasi schema turni:
- *   1. Carica file (PDF, CSV, JSON) oppure genera a rotazione / compila manualmente
- *   2. Identificazione o personalizzazione profilo
- *   3. Tipi di turno, orari e sveglie intelligenti personalizzabili
- *   4. Calendario interattivo (con modifica singolo giorno), colori, export .ics e guida telefono
+ * Interfaccia pulita e universale a 4 fasi:
+ *   1. Richiesta del file dei turni (con approfondimenti/fallback solo se necessari)
+ *   2. Identificazione / personalizzazione profilo
+ *   3. Orari e avvisi (default: giorno prima + 1 ora prima, modificabili)
+ *   4. Calendario interattivo + export .ics standard con rilevamento schemi ripetitivi (RRULE)
  */
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'leggimi_il_turno_universal_v2';
+  const STORAGE_KEY = 'leggimi_il_turno_prefs_v3';
 
   const state = {
     currentStep: 1,
@@ -20,16 +20,15 @@
     shiftTypes: TurniEngine.getDefaultShiftTypes(),
     activeCodes: ['M', 'P', 'N'],
     alarmRules: {},
-    calendarColors: TurniEngine.getDefaultCalendarColors(),
     h12Pattern: 'giornaliero',
-    dayOverrides: {}, // { 'YYYY-MM-DD': 'M' | 'R' | ... }
+    dayOverrides: {},
     calendarResult: null,
     activeMonthKey: null,
     availableMonthKeys: [],
     calendarView: 'grid',
-    // Stato builder Fase 1
+    // Stato fallback manuale/rotazione Fase 1
     cycleSequence: ['P', 'M', 'N', 'R', 'R'],
-    manualDays: {}, // { 'YYYY-MM-DD': code }
+    manualDays: {},
     manualBrush: 'M',
   };
 
@@ -53,9 +52,6 @@
     }
     if (!state.alarmRules[c]) {
       state.alarmRules[c] = TurniEngine.getDefaultAlarmRule(c, state.shiftTypes[c]);
-    }
-    if (!state.calendarColors[c]) {
-      state.calendarColors[c] = state.shiftTypes[c].color;
     }
     return c;
   }
@@ -84,9 +80,6 @@
           state.alarmRules[k] = Object.assign(TurniEngine.getDefaultAlarmRule(k, state.shiftTypes[k]), v);
         }
       }
-      if (prefs.calendarColors) {
-        state.calendarColors = Object.assign(TurniEngine.getDefaultCalendarColors(), prefs.calendarColors);
-      }
       if (prefs.h12Pattern) state.h12Pattern = prefs.h12Pattern;
       if (prefs.lastIdentity) {
         if (prefs.lastIdentity.cognome) $('input-cognome').value = prefs.lastIdentity.cognome;
@@ -105,7 +98,6 @@
         JSON.stringify({
           shiftTypes: state.shiftTypes,
           alarmRules: state.alarmRules,
-          calendarColors: state.calendarColors,
           h12Pattern: state.h12Pattern,
           lastIdentity: {
             cognome: $('input-cognome').value.trim(),
@@ -155,8 +147,44 @@
     el.classList.remove('hidden');
   }
 
-  /* ---------------------- FASE 1: GESTIONE SORGENTI ---------------------- */
-  function applyParsedSchedule(parsed, label) {
+  function setDropzoneVisual(mode, title, sub) {
+    const dz = $('dropzone');
+    const iconEl = $('dropzone-icon');
+    const titleEl = $('dropzone-title');
+    const subEl = $('dropzone-sub');
+    const chooseBtn = $('btn-choose-file');
+
+    dz.classList.remove('has-file');
+    if (mode === 'loading') {
+      iconEl.textContent = '⏳';
+      titleEl.textContent = title || 'Lettura in corso...';
+      subEl.textContent = sub || 'Attendi qualche secondo';
+      chooseBtn.textContent = 'Cambia file';
+    } else if (mode === 'ready') {
+      dz.classList.add('has-file');
+      iconEl.textContent = '✅';
+      titleEl.textContent = title;
+      subEl.textContent = sub || 'File letto correttamente! Premi Continua qui sotto.';
+      chooseBtn.textContent = 'Scegli un altro file';
+    } else {
+      iconEl.textContent = '📄';
+      titleEl.textContent = title || 'Trascina qui il file dei turni';
+      subEl.textContent = sub || 'PDF, CSV / Excel o JSON';
+      chooseBtn.textContent = 'Scegli file dal dispositivo';
+    }
+  }
+
+  function openManualFallback(showPanel) {
+    const panel = $('manual-fallback-panel');
+    if (typeof showPanel === 'boolean') {
+      panel.classList.toggle('hidden', !showPanel);
+    } else {
+      panel.classList.toggle('hidden');
+    }
+  }
+
+  /* ---------------------- FASE 1: GESTIONE FILE ---------------------- */
+  function applyParsedSchedule(parsed, label, isFromFile) {
     const statusEl = $('parse-status');
     const summaryEl = $('parse-summary');
     const detailsEl = $('parse-details');
@@ -168,7 +196,10 @@
 
     if (parsed.needsMonthYear) {
       monthPrompt.classList.remove('hidden');
-      showStatus(statusEl, 'warn', `File <strong>${escapeHtml(label)}</strong> letto (${parsed.studentCount} righe), seleziona Mese e Anno qui sopra per completare.`);
+      if (isFromFile) {
+        setDropzoneVisual('default', `File: ${label}`, 'Indica mese e anno qui sotto per completare la lettura');
+      }
+      showStatus(statusEl, 'warn', `File <strong>${escapeHtml(label)}</strong> letto (${parsed.studentCount} righe): seleziona Mese e Anno qui sopra.`);
       summaryEl.classList.add('hidden');
       detailsEl.classList.add('hidden');
       nextBtn.disabled = true;
@@ -177,14 +208,21 @@
     monthPrompt.classList.add('hidden');
 
     if (parsed.months.length === 0 && parsed.assignments.length === 0) {
-      showStatus(statusEl, 'error', 'Non sono riuscito a riconoscere turni validi in questo file. Prova un altro PDF/CSV oppure usa "Genera a Rotazione" / "Compila".');
+      if (isFromFile) {
+        setDropzoneVisual('default', 'Non sono riuscito a leggere automaticamente questo file', 'Puoi provare un altro file oppure inserire i turni manualmente qui sotto');
+      }
+      showStatus(
+        statusEl,
+        'error',
+        'Non ho trovato turni leggibili in questo file (es. PDF scansionato come immagine o formato non testuale). Usa la sezione qui sotto per inserirli a rotazione o manualmente.'
+      );
       summaryEl.classList.add('hidden');
       detailsEl.classList.add('hidden');
       nextBtn.disabled = true;
+      openManualFallback(true);
       return;
     }
 
-    // Registra automaticamente tutti i codici turno trovati + eventuali orari suggeriti da CSV
     const detected = parsed.detectedCodes && parsed.detectedCodes.length > 0 ? parsed.detectedCodes : ['M', 'P', 'N'];
     detected.forEach((c, idx) => ensureShiftCodeExists(c, idx));
     if (parsed.suggestedTimes) {
@@ -211,10 +249,14 @@
     `;
     detailsEl.classList.remove('hidden');
 
-    showStatus(statusEl, 'success', `Schema <strong>${escapeHtml(label)}</strong> pronto!`);
+    if (isFromFile) {
+      setDropzoneVisual('ready', `File caricato: ${label}`, `${parsed.months.length} mesi · ${parsed.studentCount} profili/schemi trovati`);
+    }
+    showStatus(statusEl, 'success', `Schema <strong>${escapeHtml(label)}</strong> pronto! Premi <strong>Continua →</strong> per procedere.`);
     nextBtn.disabled = parsed.assignments.length === 0;
     if (parsed.assignments.length > 0) {
       unlockStep(2);
+      nextBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 
@@ -222,47 +264,32 @@
     if (!file) return;
     const statusEl = $('parse-status');
     const nameLower = file.name.toLowerCase();
+    setDropzoneVisual('loading', `Analisi di "${file.name}"...`, 'Lettura del file in corso');
     showStatus(statusEl, 'info', `Analisi di <strong>${escapeHtml(file.name)}</strong> in corso...`);
 
     try {
       if (nameLower.endsWith('.pdf') || file.type === 'application/pdf') {
         const buf = await file.arrayBuffer();
         const parsed = await TurniParser.parseTurniPdf(buf);
-        applyParsedSchedule(parsed, file.name);
+        applyParsedSchedule(parsed, file.name, true);
       } else if (nameLower.endsWith('.json')) {
         const text = await file.text();
         const parsed = TurniParser.parseJsonTurni(text);
-        applyParsedSchedule(parsed, file.name);
+        applyParsedSchedule(parsed, file.name, true);
       } else {
         const text = await file.text();
         const parsed = TurniParser.parseCsvTurni(text);
-        applyParsedSchedule(parsed, file.name);
+        applyParsedSchedule(parsed, file.name, true);
       }
     } catch (err) {
       console.error(err);
+      setDropzoneVisual('default', 'Impossibile leggere questo file', 'Prova un altro file o inserisci i turni qui sotto');
       showStatus(statusEl, 'error', `Errore lettura file: ${escapeHtml(err.message || String(err))}`);
+      openManualFallback(true);
     }
   }
 
-  async function loadWorkspaceSamplePdf() {
-    const statusEl = $('parse-status');
-    try {
-      showStatus(statusEl, 'info', 'Caricamento di <code>assegnazioni definitive.pdf</code>...');
-      const resp = await fetch('./assegnazioni%20definitive.pdf');
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const buf = await resp.arrayBuffer();
-      const parsed = await TurniParser.parseTurniPdf(buf);
-      applyParsedSchedule(parsed, 'assegnazioni definitive.pdf');
-    } catch (_) {
-      showStatus(
-        statusEl,
-        'warn',
-        'File di esempio non disponibile in questo contesto. Carica un qualsiasi PDF o CSV dal tuo dispositivo oppure usa i tab <strong>Genera a Rotazione</strong> / <strong>Compila</strong>.'
-      );
-    }
-  }
-
-  /* ---------------------- BUILDER ROTAZIONE & MANUALE ---------------------- */
+  /* ---------------------- BUILDER FALLBACK (ROTAZIONE & MANUALE) ---------------------- */
   function renderCycleSequence() {
     const box = $('cycle-sequence-list');
     box.innerHTML = '';
@@ -325,11 +352,8 @@
       }
       cell.innerHTML = `<strong>${d}</strong><span>${escapeHtml(current || '—')}</span>`;
       cell.addEventListener('click', () => {
-        if (state.manualDays[dateISO] === state.manualBrush) {
-          delete state.manualDays[dateISO];
-        } else {
-          state.manualDays[dateISO] = state.manualBrush;
-        }
+        if (state.manualDays[dateISO] === state.manualBrush) delete state.manualDays[dateISO];
+        else state.manualDays[dateISO] = state.manualBrush;
         renderManualPainter();
       });
       gridBox.appendChild(cell);
@@ -364,8 +388,7 @@
       }
       quickBox.classList.remove('hidden');
 
-      // Se già cercato in precedenza su questo schema, mantieni lo stato
-      if (state.assignments.length > 0) {
+      if (state.assignments.length > 0 && state.student) {
         profileBox.classList.remove('hidden');
         $('btn-to-phase-3').disabled = false;
       } else {
@@ -373,14 +396,13 @@
         $('btn-to-phase-3').disabled = true;
       }
     } else {
-      $('p2-desc').textContent = 'Inserisci (facoltativamente) il tuo nome per intestare il calendario esportato sul telefono, oppure prosegui subito.';
+      $('p2-desc').textContent = 'Inserisci (facoltativamente) il tuo nome per intestare il calendario sul telefono, oppure prosegui subito.';
       $('tag-opt-cognome').textContent = '(opzionale)';
       $('tag-opt-nome').textContent = '(opzionale)';
       $('field-matricola-wrap').classList.add('hidden');
       quickBox.classList.add('hidden');
       $('btn-search-identity').textContent = 'Applica intestazione';
 
-      // Auto-conferma schema personale
       const res = TurniParser.findStudentAssignments(state.parsedData, {
         cognome: $('input-cognome').value.trim(),
         nome: $('input-nome').value.trim(),
@@ -479,7 +501,7 @@
     applyStudentSearchResult(res);
   }
 
-  /* ---------------------- FASE 3: TURNI DINAMICI & SVEGLIE ---------------------- */
+  /* ---------------------- FASE 3: ORARI & AVVISI (GIORNO PRIMA + 1 ORA PRIMA) ---------------------- */
   function getActiveWorkingCodes() {
     const working = [];
     for (const c of state.activeCodes) {
@@ -495,12 +517,18 @@
 
   function formatAlarmResultText(code) {
     const def = state.shiftTypes[code];
-    if (!def || def.isRest) return 'Giorno di riposo';
+    if (!def || def.isRest) return 'Riposo';
     const sample = TurniEngine.computeAlarmForShift('2026-10-10', code, state.shiftTypes, state.alarmRules);
-    if (!sample.alarmEnabled) return 'Sveglia disattivata';
-    const dayNote = sample.alarmDate !== sample.shiftStartDate ? ' (giorno prima)' : '';
-    const secNote = sample.secondaryAlarmTime ? ` + 2ª alle ${sample.secondaryAlarmTime}` : '';
-    return `Turno ${sample.shiftStartTime} → Sveglia ${sample.alarmTime}${dayNote}${secNote}`;
+    const parts = [];
+    if (sample.dayBeforeEnabled) {
+      parts.push(sample.dayBeforeText);
+    }
+    if (sample.alarmEnabled) {
+      const dayNote = sample.alarmDate !== sample.shiftStartDate ? ' (sera prima)' : '';
+      parts.push(`Sveglia ${sample.alarmTime}${dayNote}`);
+    }
+    if (parts.length === 0) return 'Nessun avviso';
+    return parts.join(' + ');
   }
 
   function updateAlarmPreviewPills() {
@@ -511,9 +539,9 @@
     }
 
     const previewEl = $('alarm-live-preview');
-    previewEl.innerHTML = '<strong>Anteprima sveglie attive:</strong> ' + codes.map((c) => {
+    previewEl.innerHTML = '<strong>Riepilogo avvisi attivi:</strong> ' + codes.map((c) => {
       const def = state.shiftTypes[c];
-      return `<span class="shift-tag" style="background:${TurniEngine.hexToSoftBg(def.color, 0.18)}; color:${def.color}; border:1px solid ${def.color};">${escapeHtml(def.name)}: ${escapeHtml(formatAlarmResultText(c).replace(/^Turno \d{2}:\d{2} → /, ''))}</span>`;
+      return `<span class="shift-tag" style="background:${TurniEngine.hexToSoftBg(def.color, 0.18)}; color:${def.color}; border:1px solid ${def.color};">${escapeHtml(def.name)} (${def.start}): ${escapeHtml(formatAlarmResultText(c))}</span>`;
     }).join(' ');
   }
 
@@ -534,7 +562,7 @@
           </div>
           <label class="rest-toggle-inline">
             <input type="checkbox" class="shift-is-rest" ${def.isRest ? 'checked' : ''} />
-            Riposo (no sveglia)
+            Riposo (no avvisi)
           </label>
         </div>
         <div class="time-pair ${def.isRest ? 'hidden' : ''}">
@@ -595,9 +623,9 @@
 
         <div class="alarm-rule-body ${rule.enabled ? '' : 'disabled'}">
           <div class="mini-field">
-            <label>Modalità sveglia</label>
+            <label>Avviso / Sveglia prima del turno</label>
             <select class="rule-mode">
-              <option value="offset" ${rule.mode === 'offset' ? 'selected' : ''}>Prima dell'inizio turno</option>
+              <option value="offset" ${rule.mode === 'offset' ? 'selected' : ''}>Ore / Minuti prima</option>
               <option value="fixed" ${rule.mode === 'fixed' ? 'selected' : ''}>Orario fisso</option>
             </select>
           </div>
@@ -614,18 +642,19 @@
             <label>Ora sveglia fissa</label>
             <input type="time" class="rule-fixed-time" value="${rule.fixedTime}" />
           </div>
+        </div>
 
-          <div class="mini-field">
-            <label>
-              <input type="checkbox" class="rule-sec-enabled" ${rule.secondaryEnabled ? 'checked' : ''} />
-              2ª sveglia di sicurezza (+min)
-            </label>
-            <input type="number" class="rule-sec-delay" min="5" max="60" step="5" value="${rule.secondaryDelayMin}" ${rule.secondaryEnabled ? '' : 'disabled'} />
-          </div>
-
-          <div class="mini-field">
-            <label>Etichetta sveglia</label>
-            <input type="text" class="rule-label" value="${escapeHtml(rule.label)}" />
+        <div class="day-before-row">
+          <label>
+            <input type="checkbox" class="rule-day-before-enabled" ${rule.dayBeforeEnabled !== false ? 'checked' : ''} />
+            Avviso il giorno prima
+          </label>
+          <div class="day-before-controls">
+            <select class="rule-day-before-mode" ${rule.dayBeforeEnabled === false ? 'disabled' : ''}>
+              <option value="24h" ${rule.dayBeforeMode !== 'fixed_time' ? 'selected' : ''}>24 ore prima</option>
+              <option value="fixed_time" ${rule.dayBeforeMode === 'fixed_time' ? 'selected' : ''}>Sera prima alle</option>
+            </select>
+            <input type="time" class="rule-day-before-time ${rule.dayBeforeMode === 'fixed_time' ? '' : 'hidden'}" value="${rule.dayBeforeTime || '20:00'}" ${rule.dayBeforeEnabled === false ? 'disabled' : ''} />
           </div>
         </div>
       `;
@@ -638,30 +667,32 @@
       const hoursIn = card.querySelector('.rule-hours');
       const minsIn = card.querySelector('.rule-mins');
       const fixedIn = card.querySelector('.rule-fixed-time');
-      const secCb = card.querySelector('.rule-sec-enabled');
-      const secDelay = card.querySelector('.rule-sec-delay');
-      const labelIn = card.querySelector('.rule-label');
+      const dayBeforeCb = card.querySelector('.rule-day-before-enabled');
+      const dayBeforeMode = card.querySelector('.rule-day-before-mode');
+      const dayBeforeTime = card.querySelector('.rule-day-before-time');
 
       const updateRule = () => {
         rule.enabled = enabledCb.checked;
         rule.mode = modeSel.value;
         rule.offsetHours = Math.max(0, Math.min(12, parseInt(hoursIn.value, 10) || 0));
         rule.offsetMinutes = Math.max(0, Math.min(59, parseInt(minsIn.value, 10) || 0));
-        rule.fixedTime = fixedIn.value || '05:00';
-        rule.secondaryEnabled = secCb.checked;
-        rule.secondaryDelayMin = Math.max(5, Math.min(60, parseInt(secDelay.value, 10) || 15));
-        rule.label = labelIn.value.trim() || `Sveglia ${def.name}`;
+        rule.fixedTime = fixedIn.value || '06:00';
+        rule.dayBeforeEnabled = dayBeforeCb.checked;
+        rule.dayBeforeMode = dayBeforeMode.value;
+        rule.dayBeforeTime = dayBeforeTime.value || '20:00';
 
         bodyEl.classList.toggle('disabled', !rule.enabled);
         offsetWrap.classList.toggle('hidden', rule.mode !== 'offset');
         fixedWrap.classList.toggle('hidden', rule.mode !== 'fixed');
-        secDelay.disabled = !rule.secondaryEnabled;
+        dayBeforeMode.disabled = !rule.dayBeforeEnabled;
+        dayBeforeTime.disabled = !rule.dayBeforeEnabled;
+        dayBeforeTime.classList.toggle('hidden', rule.dayBeforeMode !== 'fixed_time');
 
         savePreferences();
         updateAlarmPreviewPills();
       };
 
-      [enabledCb, modeSel, hoursIn, minsIn, fixedIn, secCb, secDelay, labelIn].forEach((el) => {
+      [enabledCb, modeSel, hoursIn, minsIn, fixedIn, dayBeforeCb, dayBeforeMode, dayBeforeTime].forEach((el) => {
         el.addEventListener('change', updateRule);
         el.addEventListener('input', updateRule);
       });
@@ -678,7 +709,7 @@
     updateAlarmPreviewPills();
   }
 
-  /* ---------------------- FASE 4: CALENDARIO & INTEGRAZIONE ---------------------- */
+  /* ---------------------- FASE 4: CALENDARIO & EXPORT ---------------------- */
   function generateAndRenderCalendar() {
     if (!state.parsedData || !state.student) return;
 
@@ -696,20 +727,31 @@
     const idSuffix = state.student.matricola ? ` (ID <code>${escapeHtml(state.student.matricola)}</code>)` : '';
     $('p4-summary-desc').innerHTML = `
       <strong>${escapeHtml(profileLabel)}</strong>${idSuffix} —
-      ${result.stats.totalShifts} turni programmati e ${result.stats.alarmsCount} sveglie intelligenti calcolate.
+      ${result.stats.totalShifts} turni programmati e ${result.stats.alarmsCount} sveglie attive.
       Tocca un giorno per visualizzarlo o modificarlo.
     `;
 
     const codeEntries = Object.entries(result.stats.byCode);
     const statCards = [
       `<div class="stat-card"><span class="stat-value">${result.stats.totalShifts}</span><span class="stat-label">Turni totali</span></div>`,
-      `<div class="stat-card"><span class="stat-value">${result.stats.alarmsCount}</span><span class="stat-label">Sveglie attive</span></div>`,
+      `<div class="stat-card"><span class="stat-value">${result.stats.alarmsCount}</span><span class="stat-label">Avvisi / Sveglie</span></div>`,
     ];
     for (const [code, cnt] of codeEntries.slice(0, 2)) {
       const def = state.shiftTypes[code] || TurniEngine.createShiftType(code, 0);
       statCards.push(`<div class="stat-card"><span class="stat-value" style="color:${def.color};">${cnt}</span><span class="stat-label">${escapeHtml(def.name)} (${escapeHtml(code)})</span></div>`);
     }
     $('calendar-stats').innerHTML = statCards.join('');
+
+    // Analisi schemi ripetitivi (RRULE)
+    const compression = TurniEngine.analyzeScheduleCompression(result.events);
+    const recBox = $('recurrence-info-box');
+    if (compression.series.length > 0) {
+      const patternsDesc = Array.from(new Set(compression.series.map((s) => `${s.sample.shiftName}: ${s.descriptionLabel}`))).slice(0, 4).join(' · ');
+      recBox.innerHTML = `🔁 Rilevati <strong>${compression.series.length}</strong> schemi ripetitivi (${escapeHtml(patternsDesc)}): il calendario esportato userà eventi ricorrenti automatici (${compression.totalVEvents} blocchi anziché ${compression.originalCount} eventi singoli).`;
+      recBox.classList.remove('hidden');
+    } else {
+      recBox.classList.add('hidden');
+    }
 
     renderLegend();
 
@@ -729,7 +771,6 @@
       state.activeMonthKey = state.availableMonthKeys[0] || '2026-10';
     }
 
-    renderCalendarColorControls();
     renderActiveMonth();
     renderAlarmsMiniList();
   }
@@ -743,100 +784,6 @@
     });
     parts.push('<span class="legend-item"><span class="dot-badge badge-R"></span> Riposo</span>');
     leg.innerHTML = parts.join('');
-  }
-
-  function renderCalendarColorControls() {
-    const grid = $('calendar-colors-grid');
-    const splitBox = $('split-ics-buttons');
-    if (!grid || !splitBox || !state.calendarResult) return;
-
-    const workingCodes = getActiveWorkingCodes();
-    const items = workingCodes.map((code) => {
-      const def = state.shiftTypes[code];
-      return {
-        key: code,
-        label: `${def.name} (${code})`,
-        count: state.calendarResult.stats.byCode[code] || 0,
-      };
-    });
-    items.push({ key: 'ALARM', label: '⏰ Sveglie', count: state.calendarResult.stats.alarmsCount });
-
-    grid.innerHTML = '';
-    for (const it of items) {
-      const currentColor = state.calendarColors[it.key] || (state.shiftTypes[it.key] && state.shiftTypes[it.key].color) || '#0f766e';
-      const wrap = document.createElement('label');
-      wrap.className = 'color-option-item';
-      wrap.innerHTML = `
-        <span>${escapeHtml(it.label)}</span>
-        <input type="color" value="${escapeHtml(currentColor)}" data-color-key="${escapeHtml(it.key)}" />
-      `;
-      const input = wrap.querySelector('input');
-      input.addEventListener('input', () => {
-        state.calendarColors[it.key] = input.value;
-        if (state.shiftTypes[it.key]) {
-          state.shiftTypes[it.key].color = input.value;
-        }
-        savePreferences();
-        updateSplitButtonDots();
-        renderLegend();
-        renderActiveMonth();
-      });
-      grid.appendChild(wrap);
-    }
-
-    splitBox.innerHTML = '';
-    for (const it of items) {
-      if (it.count === 0) continue;
-      const hex = state.calendarColors[it.key] || (state.shiftTypes[it.key] && state.shiftTypes[it.key].color) || '#0f766e';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-color-ics';
-      btn.dataset.splitKey = it.key;
-      btn.innerHTML = `
-        <span class="color-swatch-dot" style="background:${escapeHtml(hex)}"></span>
-        <span>${escapeHtml(it.label)} (${it.count})</span>
-      `;
-      btn.addEventListener('click', () => downloadSplitIcs(it.key, it.label));
-      splitBox.appendChild(btn);
-    }
-  }
-
-  function updateSplitButtonDots() {
-    document.querySelectorAll('#split-ics-buttons .btn-color-ics').forEach((btn) => {
-      const key = btn.dataset.splitKey;
-      const dot = btn.querySelector('.color-swatch-dot');
-      if (dot && state.calendarColors[key]) dot.style.background = state.calendarColors[key];
-    });
-  }
-
-  function downloadSplitIcs(key, label) {
-    if (!state.calendarResult) return;
-    const colorHex = state.calendarColors[key] || '#0f766e';
-    const profileLabel = state.student ? [state.student.cognome, state.student.nome].filter(Boolean).join(' ') : 'Turni';
-
-    if (key === 'ALARM') {
-      const ics = TurniEngine.buildIcsContent(state.calendarResult.events, state.student, {
-        includeShiftEvents: false,
-        includeAlarmEvents: true,
-        includeSecondaryAlarm: $('opt-include-secondary-alarm').checked,
-        calendarName: `Sveglie ${profileLabel}`,
-        colors: state.calendarColors,
-        calendarColorHex: colorHex,
-      });
-      downloadBlob(ics, `sveglie_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
-      return;
-    }
-
-    const filteredEvents = state.calendarResult.events.filter((e) => e.shiftCode === key);
-    const ics = TurniEngine.buildIcsContent(filteredEvents, state.student, {
-      includeShiftEvents: true,
-      includeAlarmEvents: false,
-      includeSecondaryAlarm: $('opt-include-secondary-alarm').checked,
-      calendarName: `${label} - ${profileLabel}`,
-      colors: state.calendarColors,
-      calendarColorHex: colorHex,
-    });
-    downloadBlob(ics, `turni_${key.toLowerCase()}_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
   }
 
   function renderActiveMonth() {
@@ -895,14 +842,14 @@
       }
 
       const mainShift = dayInfo.shifts[0];
-      const hex = state.calendarColors[mainShift.shiftCode] || mainShift.shiftColor || '#0f766e';
+      const hex = mainShift.shiftColor || '#0f766e';
       cell.className = 'cal-cell clickable';
       cell.style.background = TurniEngine.hexToSoftBg(hex, 0.11);
       cell.style.borderColor = TurniEngine.hexToSoftBg(hex, 0.55);
 
       const pillsHtml = dayInfo.shifts
         .map((s) => {
-          const cHex = state.calendarColors[s.shiftCode] || s.shiftColor || '#0f766e';
+          const cHex = s.shiftColor || '#0f766e';
           return `<span class="cal-shift-pill" style="background:${TurniEngine.hexToSoftBg(cHex, 0.22)}; color:${cHex}; border:1px solid ${cHex};"><span class="cal-shift-code">${escapeHtml(s.shiftCode)}</span><span class="cal-shift-time">${s.shiftStartTime}</span></span>`;
         })
         .join('');
@@ -935,10 +882,11 @@
       const row = document.createElement('div');
       row.className = 'list-row';
       const [, m, d] = ev.dateISO.split('-');
-      const hex = state.calendarColors[ev.shiftCode] || ev.shiftColor || '#0f766e';
-      const alarmTxt = ev.alarmEnabled
-        ? `⏰ ${ev.alarmTime}${ev.alarmDate !== ev.dateISO ? ' (sera prima)' : ''}${ev.secondaryAlarmTime ? ` / ${ev.secondaryAlarmTime}` : ''}`
-        : 'Nessuna sveglia';
+      const hex = ev.shiftColor || '#0f766e';
+      const alarmParts = [];
+      if (ev.dayBeforeEnabled) alarmParts.push(`📅 ${ev.dayBeforeText}`);
+      if (ev.alarmEnabled) alarmParts.push(`⏰ ${ev.alarmTime}${ev.alarmDate !== ev.dateISO ? ' (sera prima)' : ''}`);
+      const alarmTxt = alarmParts.join(' · ') || 'Nessun avviso';
 
       row.innerHTML = `
         <div class="list-date">${ev.weekday.slice(0, 3)} ${d}/${m}</div>
@@ -981,21 +929,18 @@
     } else {
       infoHtml = dayInfo.shifts
         .map((s) => {
-          const hex = state.calendarColors[s.shiftCode] || s.shiftColor || '#0f766e';
+          const hex = s.shiftColor || '#0f766e';
           return `
             <div class="assignment-card" style="display:block;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <span class="shift-tag" style="background:${TurniEngine.hexToSoftBg(hex, 0.2)}; color:${hex}; border:1px solid ${hex};">${escapeHtml(s.shiftName)} (${escapeHtml(s.shiftCode)})</span>
                 <strong>${s.shiftStartTime} – ${s.shiftEndTime}${s.shiftEndDate !== s.shiftStartDate ? ' (+1g)' : ''}</strong>
               </div>
-              ${s.unit ? `<div><strong>Attività / Reparto:</strong> ${escapeHtml(s.unit)}</div>` : ''}
+              ${s.unit ? `<div><strong>Attività:</strong> ${escapeHtml(s.unit)}</div>` : ''}
               ${s.hospital && s.hospital !== s.unit ? `<div><strong>Luogo:</strong> ${escapeHtml(s.hospital)}</div>` : ''}
-              <div style="margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
-                <strong>⏰ Sveglia intelligente:</strong>
-                ${s.alarmEnabled
-                  ? `${s.alarmTime} (${s.alarmDate === s.dateISO ? 'stesso giorno' : 'giorno precedente: ' + s.alarmDate})` +
-                    (s.secondaryAlarmTime ? `<br><strong>2ª Sveglia:</strong> ${s.secondaryAlarmTime}` : '')
-                  : 'Disattivata'}
+              <div style="margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0; font-size:0.85rem;">
+                ${s.dayBeforeEnabled ? `<div><strong>📅 Giorno prima:</strong> ${escapeHtml(s.dayBeforeText)}</div>` : ''}
+                <div><strong>⏰ Sveglia / Preavviso:</strong> ${s.alarmEnabled ? `${s.alarmTime} (${s.alarmDate === s.dateISO ? 'stesso giorno' : s.alarmDate})` : 'Disattivato'}</div>
               </div>
             </div>
           `;
@@ -1058,7 +1003,6 @@
   function init() {
     loadPreferences();
 
-    // Date default per generatore rotazione & manuale
     const now = new Date();
     const y = now.getFullYear();
     const m = now.getMonth() + 1;
@@ -1082,7 +1026,83 @@
       btn.addEventListener('click', () => goToStep(Number(btn.dataset.goto)));
     });
 
-    // Fase 1: Source tabs
+    // Impedisce al browser di aprire un file trascinato fuori dalla dropzone
+    document.addEventListener('dragover', (e) => e.preventDefault());
+    document.addEventListener('drop', (e) => {
+      if (!$('dropzone').contains(e.target)) {
+        e.preventDefault();
+      }
+    });
+
+    // Fase 1: Upload / Drag & Drop robusto su PC e mobile
+    const dropzone = $('dropzone');
+    const fileInput = $('file-input');
+    let dragDepth = 0;
+
+    function triggerFilePicker() {
+      fileInput.value = '';
+      fileInput.click();
+    }
+
+    $('btn-choose-file').addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerFilePicker();
+    });
+    dropzone.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      triggerFilePicker();
+    });
+    dropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerFilePicker();
+      }
+    });
+    dropzone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragDepth++;
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropzone.classList.remove('dragover');
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepth = 0;
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleSelectedFile(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        handleSelectedFile(fileInput.files[0]);
+      }
+    });
+
+    $('btn-apply-csv-month').addEventListener('click', () => {
+      if (!state.parsedData || !state.parsedData.rawMatrixRows) return;
+      const month = parseInt($('csv-fallback-month').value, 10);
+      const year = parseInt($('csv-fallback-year').value, 10);
+      const rebuilt = TurniParser.buildMatrixResult(
+        state.parsedData.rawMatrixRows,
+        state.parsedData.sourceKind,
+        state.parsedData.pageCount,
+        month,
+        year
+      );
+      applyParsedSchedule(rebuilt, `${TurniParser.MONTH_NAMES_IT[month]} ${year}`, true);
+    });
+
+    // Fallback discreto Fase 1
+    $('btn-toggle-manual-fallback').addEventListener('click', () => openManualFallback());
     document.querySelectorAll('.source-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         const src = tab.dataset.source;
@@ -1097,46 +1117,6 @@
       });
     });
 
-    // Fase 1: File upload
-    const dropzone = $('dropzone');
-    const fileInput = $('file-input');
-
-    $('btn-choose-file').addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
-    $('btn-download-csv-template').addEventListener('click', (e) => {
-      e.stopPropagation();
-      downloadBlob(TurniParser.buildSampleCsv(), 'modello_turni.csv', 'text/csv;charset=utf-8');
-    });
-    $('btn-load-sample').addEventListener('click', (e) => { e.stopPropagation(); loadWorkspaceSamplePdf(); });
-    dropzone.addEventListener('click', () => fileInput.click());
-    dropzone.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
-    });
-    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
-    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('dragover');
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleSelectedFile(e.dataTransfer.files[0]);
-    });
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files && fileInput.files[0]) handleSelectedFile(fileInput.files[0]);
-    });
-
-    $('btn-apply-csv-month').addEventListener('click', () => {
-      if (!state.parsedData || !state.parsedData.rawMatrixRows) return;
-      const month = parseInt($('csv-fallback-month').value, 10);
-      const year = parseInt($('csv-fallback-year').value, 10);
-      const rebuilt = TurniParser.buildMatrixResult(
-        state.parsedData.rawMatrixRows,
-        state.parsedData.sourceKind,
-        state.parsedData.pageCount,
-        month,
-        year
-      );
-      applyParsedSchedule(rebuilt, `${TurniParser.MONTH_NAMES_IT[month]} ${year}`);
-    });
-
-    // Fase 1: Cycle builder
     document.querySelectorAll('[data-cycle-add]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.cycleSequence.push(btn.dataset.cycleAdd);
@@ -1164,13 +1144,12 @@
           state.cycleSequence,
           $('cycle-place').value.trim()
         );
-        applyParsedSchedule(parsed, 'Rotazione personalizzata');
+        applyParsedSchedule(parsed, 'Rotazione personalizzata', false);
       } catch (err) {
         showStatus($('parse-status'), 'error', escapeHtml(err.message));
       }
     });
 
-    // Fase 1: Manual builder & paste
     $('manual-month').addEventListener('change', renderManualPainter);
     $('manual-year').addEventListener('change', renderManualPainter);
     $('btn-parse-paste').addEventListener('click', () => {
@@ -1196,10 +1175,13 @@
           sourceKind: 'manual',
           place: $('manual-place').value.trim() || 'Turni personali',
         });
-        applyParsedSchedule(parsed, 'Calendario compilato manualmente');
+        applyParsedSchedule(parsed, 'Calendario compilato manualmente', false);
       } catch (err) {
         showStatus($('parse-status'), 'error', escapeHtml(err.message));
       }
+    });
+    $('btn-download-csv-template').addEventListener('click', () => {
+      downloadBlob(TurniParser.buildSampleCsv(), 'modello_turni.csv', 'text/csv;charset=utf-8');
     });
 
     $('btn-to-phase-2').addEventListener('click', () => goToStep(2));
@@ -1207,9 +1189,7 @@
     // Fase 2
     $('identity-form').addEventListener('submit', handleIdentitySearch);
     $('select-roster-entity').addEventListener('change', () => {
-      if ($('select-roster-entity').value) {
-        handleIdentitySearch(new Event('submit'));
-      }
+      if ($('select-roster-entity').value) handleIdentitySearch(new Event('submit'));
     });
     $('btn-to-phase-3').addEventListener('click', () => goToStep(3));
 
@@ -1218,12 +1198,18 @@
       state.h12Pattern = $('h12-pattern').value;
       savePreferences();
     });
-    $('btn-add-shift-type').addEventListener('click', () => {
-      const raw = prompt('Inserisci il codice breve del turno (es. T1, SW, A, Sera):');
-      if (!raw) return;
-      const code = ensureShiftCodeExists(raw);
+    $('btn-toggle-add-shift').addEventListener('click', () => {
+      $('add-shift-inline').classList.toggle('hidden');
+      if (!$('add-shift-inline').classList.contains('hidden')) {
+        $('new-shift-code-input').focus();
+      }
+    });
+    $('btn-confirm-add-shift').addEventListener('click', () => {
+      const code = ensureShiftCodeExists($('new-shift-code-input').value);
       if (!code) return;
       if (!state.activeCodes.includes(code)) state.activeCodes.push(code);
+      $('new-shift-code-input').value = '';
+      $('add-shift-inline').classList.add('hidden');
       savePreferences();
       renderPhase3();
     });
@@ -1274,8 +1260,7 @@
       const ics = TurniEngine.buildIcsContent(state.calendarResult.events, state.student, {
         includeShiftEvents: true,
         includeAlarmEvents: $('opt-include-alarm-events').checked,
-        includeSecondaryAlarm: $('opt-include-secondary-alarm').checked,
-        colors: state.calendarColors,
+        useRecurrence: true,
       });
       downloadBlob(ics, `turni_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
     });
@@ -1286,10 +1271,8 @@
       const ics = TurniEngine.buildIcsContent(state.calendarResult.events, state.student, {
         includeShiftEvents: false,
         includeAlarmEvents: true,
-        includeSecondaryAlarm: $('opt-include-secondary-alarm').checked,
+        useRecurrence: true,
         calendarName: profileLabel ? `Sveglie ${profileLabel}` : 'Sveglie Turni',
-        colors: state.calendarColors,
-        calendarColorHex: state.calendarColors.ALARM,
       });
       downloadBlob(ics, `sveglie_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
     });
@@ -1313,7 +1296,7 @@
       try {
         await navigator.clipboard.writeText(lines);
         $('btn-copy-alarms').textContent = '✓ Copiato!';
-        setTimeout(() => { $('btn-copy-alarms').textContent = '📋 Copia elenco sveglie'; }, 1800);
+        setTimeout(() => { $('btn-copy-alarms').textContent = '📋 Copia elenco'; }, 1800);
       } catch (_) {
         alert('Copia non riuscita dal browser. Usa il download JSON o CSV.');
       }

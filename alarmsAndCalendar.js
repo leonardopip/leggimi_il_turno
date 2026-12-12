@@ -1,35 +1,17 @@
 /**
  * alarmsAndCalendar.js
- * Motore dinamico per qualsiasi tipo di turno, calcolo sveglie intelligenti
- * personalizzabili, override giornalieri ed export .ics (RFC 5545 + colori), JSON e CSV.
+ * Motore dinamico per qualsiasi tipo di turno, avvisi predefiniti (giorno prima + 1 ora prima,
+ * modificabili), rilevamento automatico di schemi ripetitivi (RRULE/EXDATE) ed export .ics / JSON / CSV.
  */
 (function (global) {
   'use strict';
 
   const WEEKDAYS_IT = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+  const ICS_WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
   const PALETTE_HEX = [
     '#f59e0b', '#2563eb', '#7c3aed', '#16a34a', '#0d9488',
     '#db2777', '#ea580c', '#4f46e5', '#0284c7', '#65a30d',
-  ];
-
-  const CSS3_NAMED_COLORS = [
-    ['gold', '#ffd700'],
-    ['orange', '#ffa500'],
-    ['darkorange', '#ff8c00'],
-    ['tomato', '#ff6347'],
-    ['crimson', '#dc143c'],
-    ['deeppink', '#ff1493'],
-    ['royalblue', '#4169e1'],
-    ['dodgerblue', '#1e90ff'],
-    ['deepskyblue', '#00bfff'],
-    ['teal', '#008080'],
-    ['mediumseagreen', '#3cb371'],
-    ['forestgreen', '#228b22'],
-    ['blueviolet', '#8a2be2'],
-    ['rebeccapurple', '#663399'],
-    ['indigo', '#4b0082'],
-    ['slategray', '#708090'],
   ];
 
   function getDefaultShiftTypes() {
@@ -49,50 +31,28 @@
     const clean = String(code || '').toUpperCase().trim();
     const defaults = getDefaultShiftTypes();
     if (defaults[clean]) return { ...defaults[clean] };
-    const isRest = TurniParser && TurniParser.isRestCode ? TurniParser.isRestCode(clean) : clean === 'R';
+    const isRest = typeof TurniParser !== 'undefined' && TurniParser.isRestCode ? TurniParser.isRestCode(clean) : clean === 'R';
     const color = isRest ? '#94a3b8' : PALETTE_HEX[(indexHint || 0) % PALETTE_HEX.length];
-    return {
-      code: clean,
-      name: clean,
-      start: '08:00',
-      end: '16:00',
-      color,
-      isRest,
-    };
+    return { code: clean, name: clean, start: '08:00', end: '16:00', color, isRest };
   }
 
+  /**
+   * Regola avvisi predefinita per OGNI turno:
+   *  1) Giorno prima (default: attivo, 24 ore prima; modificabile in orario fisso la sera prima)
+   *  2) Avviso / Sveglia prima del turno (default: attivo, 1 ora prima; modificabile)
+   */
   function getDefaultAlarmRule(code, shiftType) {
-    const c = String(code || '').toUpperCase();
-    if (c === 'M') {
-      return { enabled: true, mode: 'offset', offsetHours: 2, offsetMinutes: 0, fixedTime: '05:00', secondaryEnabled: false, secondaryDelayMin: 15, label: 'Sveglia Mattina' };
-    }
-    if (c === 'P') {
-      return { enabled: true, mode: 'offset', offsetHours: 1, offsetMinutes: 0, fixedTime: '13:00', secondaryEnabled: false, secondaryDelayMin: 15, label: 'Sveglia Pomeriggio' };
-    }
-    if (c === 'N') {
-      return { enabled: true, mode: 'offset', offsetHours: 2, offsetMinutes: 0, fixedTime: '19:00', secondaryEnabled: false, secondaryDelayMin: 15, label: 'Sveglia Notte' };
-    }
-    const name = shiftType ? shiftType.name : c;
+    const name = shiftType ? shiftType.name : String(code || '').toUpperCase();
     return {
       enabled: true,
       mode: 'offset',
       offsetHours: 1,
-      offsetMinutes: 30,
-      fixedTime: '07:00',
-      secondaryEnabled: false,
-      secondaryDelayMin: 15,
+      offsetMinutes: 0,
+      fixedTime: '06:00',
+      dayBeforeEnabled: true,
+      dayBeforeMode: '24h', // '24h' | 'fixed_time'
+      dayBeforeTime: '20:00',
       label: `Sveglia ${name}`,
-    };
-  }
-
-  function getDefaultCalendarColors() {
-    return {
-      M: '#f59e0b',
-      P: '#2563eb',
-      N: '#7c3aed',
-      G: '#16a34a',
-      H12: '#0d9488',
-      ALARM: '#e11d48',
     };
   }
 
@@ -115,24 +75,18 @@
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
-  function nearestCss3ColorName(hex) {
-    const [r, g, b] = hexToRgb(hex);
-    let bestName = 'teal';
-    let bestDist = Infinity;
-    for (const [name, refHex] of CSS3_NAMED_COLORS) {
-      const [rr, gg, bb] = hexToRgb(refHex);
-      const dist = (r - rr) ** 2 + (g - gg) ** 2 + (b - bb) ** 2;
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestName = name;
-      }
-    }
-    return bestName;
-  }
-
   function parseISODateUTC(iso) {
     const [y, m, d] = iso.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d));
+  }
+
+  function isoToDayNum(iso) {
+    return Math.floor(parseISODateUTC(iso).getTime() / 86400000);
+  }
+
+  function dayNumToISO(dayNum) {
+    const dt = new Date(dayNum * 86400000);
+    return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
   }
 
   function formatUTCDateISO(dt) {
@@ -155,14 +109,11 @@
     const mod = ((totalMinutes % 1440) + 1440) % 1440;
     const h = Math.floor(mod / 60);
     const m = mod % 60;
-    return {
-      dayOffset: dayShift,
-      time: `${pad2(h)}:${pad2(m)}`,
-    };
+    return { dayOffset: dayShift, time: `${pad2(h)}:${pad2(m)}` };
   }
 
   /**
-   * Calcola data e ora della sveglia (primaria ed eventuale secondaria) dato un codice turno.
+   * Calcola gli avvisi (giorno prima + preavviso/sveglia) per un singolo turno.
    */
   function computeAlarmForShift(dateISO, shiftCode, shiftTypes, alarmRules) {
     const def = (shiftTypes && shiftTypes[shiftCode]) || createShiftType(shiftCode, 0);
@@ -172,7 +123,7 @@
     const endDayOffset = endMin <= startMin ? 1 : 0;
     const shiftEndDateISO = endDayOffset > 0 ? addDaysISO(dateISO, endDayOffset) : dateISO;
 
-    if (!rule || !rule.enabled || def.isRest) {
+    if (!rule || def.isRest) {
       return {
         shiftStartDate: dateISO,
         shiftStartTime: def.start,
@@ -182,46 +133,52 @@
         alarmDate: null,
         alarmTime: null,
         minutesBeforeShift: 0,
-        secondaryAlarmDate: null,
-        secondaryAlarmTime: null,
-        secondaryMinutesBeforeShift: 0,
+        dayBeforeEnabled: false,
+        dayBeforeMinutesBeforeShift: 0,
+        dayBeforeText: '',
         alarmLabel: '',
       };
     }
 
-    let alarmDateISO = dateISO;
-    let alarmTime = def.start;
+    // 1. Avviso principale / Sveglia prima del turno
+    let alarmEnabled = Boolean(rule.enabled);
+    let alarmDateISO = null;
+    let alarmTime = null;
     let minutesBeforeShift = 0;
 
-    if (rule.mode === 'fixed') {
-      const fixedMin = timeToMinutes(rule.fixedTime);
-      if (fixedMin > startMin) {
-        alarmDateISO = addDaysISO(dateISO, -1);
-        minutesBeforeShift = 1440 - fixedMin + startMin;
+    if (alarmEnabled) {
+      if (rule.mode === 'fixed') {
+        const fixedMin = timeToMinutes(rule.fixedTime || '06:00');
+        if (fixedMin > startMin) {
+          alarmDateISO = addDaysISO(dateISO, -1);
+          minutesBeforeShift = 1440 - fixedMin + startMin;
+        } else {
+          alarmDateISO = dateISO;
+          minutesBeforeShift = startMin - fixedMin;
+        }
+        alarmTime = rule.fixedTime || '06:00';
       } else {
-        alarmDateISO = dateISO;
-        minutesBeforeShift = startMin - fixedMin;
+        const offsetTotal = (Number(rule.offsetHours) || 0) * 60 + (Number(rule.offsetMinutes) || 0);
+        minutesBeforeShift = Math.max(0, offsetTotal);
+        const res = minutesToTime(startMin - minutesBeforeShift);
+        alarmDateISO = res.dayOffset !== 0 ? addDaysISO(dateISO, res.dayOffset) : dateISO;
+        alarmTime = res.time;
       }
-      alarmTime = rule.fixedTime;
-    } else {
-      const offsetTotal = (Number(rule.offsetHours) || 0) * 60 + (Number(rule.offsetMinutes) || 0);
-      minutesBeforeShift = Math.max(0, offsetTotal);
-      const res = minutesToTime(startMin - minutesBeforeShift);
-      alarmDateISO = res.dayOffset !== 0 ? addDaysISO(dateISO, res.dayOffset) : dateISO;
-      alarmTime = res.time;
     }
 
-    let secondaryAlarmDate = null;
-    let secondaryAlarmTime = null;
-    let secondaryMinutesBeforeShift = 0;
-
-    if (rule.secondaryEnabled && Number(rule.secondaryDelayMin) > 0) {
-      const delay = Number(rule.secondaryDelayMin);
-      const secMinFromShiftDay = startMin - minutesBeforeShift + delay;
-      const resSec = minutesToTime(secMinFromShiftDay);
-      secondaryAlarmDate = resSec.dayOffset !== 0 ? addDaysISO(dateISO, resSec.dayOffset) : dateISO;
-      secondaryAlarmTime = resSec.time;
-      secondaryMinutesBeforeShift = Math.max(0, minutesBeforeShift - delay);
+    // 2. Avviso il giorno prima
+    const dayBeforeEnabled = rule.dayBeforeEnabled !== false;
+    let dayBeforeMinutesBeforeShift = 0;
+    let dayBeforeText = '';
+    if (dayBeforeEnabled) {
+      if (rule.dayBeforeMode === 'fixed_time') {
+        const prevMin = timeToMinutes(rule.dayBeforeTime || '20:00');
+        dayBeforeMinutesBeforeShift = Math.max(60, 1440 - prevMin + startMin);
+        dayBeforeText = `Giorno prima alle ${rule.dayBeforeTime || '20:00'}`;
+      } else {
+        dayBeforeMinutesBeforeShift = 1440; // esattamente 24h prima
+        dayBeforeText = `24h prima (${def.start})`;
+      }
     }
 
     return {
@@ -229,21 +186,17 @@
       shiftStartTime: def.start,
       shiftEndDate: shiftEndDateISO,
       shiftEndTime: def.end,
-      alarmEnabled: true,
+      alarmEnabled,
       alarmDate: alarmDateISO,
       alarmTime,
       minutesBeforeShift,
-      secondaryAlarmDate,
-      secondaryAlarmTime,
-      secondaryMinutesBeforeShift,
+      dayBeforeEnabled,
+      dayBeforeMinutesBeforeShift,
+      dayBeforeText,
       alarmLabel: rule.label || `Sveglia ${def.name}`,
     };
   }
 
-  /**
-   * Genera calendario ed eventi per qualsiasi schema turni (griglia PDF/CSV, diretto, rotazione, manuale)
-   * applicando anche eventuali modifiche puntuali (dayOverrides).
-   */
   function buildStudentCalendar(parsedData, assignments, shiftTypes, alarmRules, h12Pattern, dayOverrides) {
     const active = (assignments || []).filter((a) => a.enabled);
     const overrides = dayOverrides || {};
@@ -327,7 +280,6 @@
       }
     }
 
-    // Aggiungi eventuali override su date fuori dai periodi iniziali
     for (const [dateISO, code] of Object.entries(overrides)) {
       if (daysMap[dateISO] || !code) continue;
       const def = shiftTypes[code] || createShiftType(code, 0);
@@ -368,8 +320,245 @@
     return { events, daysMap, stats };
   }
 
+  /* ==================== RILEVAMENTO SCHEMI RIPETITIVI (RRULE) ==================== */
+  function verifySeriesMatch(expectedDayNums, exdateNums, actualDayNums) {
+    const exSet = new Set(exdateNums);
+    const expanded = expectedDayNums.filter((d) => !exSet.has(d));
+    if (expanded.length !== actualDayNums.length) return false;
+    for (let i = 0; i < expanded.length; i++) {
+      if (expanded[i] !== actualDayNums[i]) return false;
+    }
+    return true;
+  }
+
+  function findBestWeeklySeries(dayNums) {
+    if (dayNums.length < 4) return null;
+    const weekdaySet = new Set();
+    for (const dn of dayNums) {
+      weekdaySet.add(new Date(dn * 86400000).getUTCDay());
+    }
+    if (weekdaySet.size < 2 || weekdaySet.size > 6) return null;
+
+    // Prova segmenti dove gli eventi non hanno buchi superiori a 21 giorni
+    const segments = [];
+    let curSeg = [dayNums[0]];
+    for (let i = 1; i < dayNums.length; i++) {
+      if (dayNums[i] - dayNums[i - 1] > 21) {
+        segments.push(curSeg);
+        curSeg = [];
+      }
+      curSeg.push(dayNums[i]);
+    }
+    segments.push(curSeg);
+
+    const seriesList = [];
+    const used = new Set();
+
+    for (const seg of segments) {
+      if (seg.length < 4) continue;
+      const segWeekdays = new Set(seg.map((dn) => new Date(dn * 86400000).getUTCDay()));
+      const segSet = new Set(seg);
+      const start = seg[0];
+      const end = seg[seg.length - 1];
+      const expected = [];
+      const exdates = [];
+
+      for (let dn = start; dn <= end; dn++) {
+        const dow = new Date(dn * 86400000).getUTCDay();
+        if (segWeekdays.has(dow)) {
+          expected.push(dn);
+          if (!segSet.has(dn)) exdates.push(dn);
+        }
+      }
+
+      if (exdates.length <= Math.floor(expected.length * 0.25) && verifySeriesMatch(expected, exdates, seg)) {
+        const orderedDays = [1, 2, 3, 4, 5, 6, 0].filter((d) => segWeekdays.has(d)).map((d) => ICS_WEEKDAYS[d]);
+        seriesList.push({
+          type: 'weekly',
+          startDayNum: start,
+          endDayNum: end,
+          byDays: orderedDays,
+          rrule: `FREQ=WEEKLY;BYDAY=${orderedDays.join(',')}`,
+          descriptionLabel: `ogni settimana (${orderedDays.join(', ')})`,
+          exdateDayNums: exdates,
+          coveredDayNums: seg,
+        });
+        seg.forEach((d) => used.add(d));
+      }
+    }
+
+    if (seriesList.length === 0) return null;
+    const singles = dayNums.filter((d) => !used.has(d));
+    return { seriesList, singles };
+  }
+
+  function findBestIntervalSeries(dayNums) {
+    if (dayNums.length < 3) return null;
+
+    // Raccogli gli intervalli candidati più frequenti tra occorrenze vicine
+    const freq = new Map();
+    for (let i = 0; i < dayNums.length; i++) {
+      for (let j = i + 1; j < Math.min(dayNums.length, i + 4); j++) {
+        const diff = dayNums[j] - dayNums[i];
+        if (diff >= 1 && diff <= 31) {
+          freq.set(diff, (freq.get(diff) || 0) + 1);
+        }
+      }
+    }
+
+    const candidates = Array.from(freq.entries())
+      .filter(([, count]) => count >= 2)
+      .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+      .map(([k]) => k);
+
+    let bestResult = null;
+    let bestOutputCount = dayNums.length;
+
+    for (const k of candidates.slice(0, 8)) {
+      const actualSet = new Set(dayNums);
+      const used = new Set();
+      const seriesList = [];
+
+      for (let idx = 0; idx < dayNums.length; idx++) {
+        const start = dayNums[idx];
+        if (used.has(start)) continue;
+
+        const segActual = [start];
+        const expected = [start];
+        const exdates = [];
+        let cursor = start;
+
+        while (true) {
+          const next1 = cursor + k;
+          if (actualSet.has(next1) && !used.has(next1)) {
+            expected.push(next1);
+            segActual.push(next1);
+            cursor = next1;
+          } else if (actualSet.has(cursor + 2 * k) && !used.has(cursor + 2 * k)) {
+            // Singola festività saltata nel ciclo
+            expected.push(next1, cursor + 2 * k);
+            exdates.push(next1);
+            segActual.push(cursor + 2 * k);
+            cursor = cursor + 2 * k;
+          } else {
+            break;
+          }
+        }
+
+        if (segActual.length >= 3 && exdates.length <= Math.floor(expected.length * 0.25) && verifySeriesMatch(expected, exdates, segActual)) {
+          const end = segActual[segActual.length - 1];
+          seriesList.push({
+            type: 'daily_interval',
+            interval: k,
+            startDayNum: start,
+            endDayNum: end,
+            rrule: k === 1 ? 'FREQ=DAILY' : `FREQ=DAILY;INTERVAL=${k}`,
+            descriptionLabel: k === 1 ? 'ogni giorno' : `ogni ${k} giorni`,
+            exdateDayNums: exdates,
+            coveredDayNums: segActual,
+          });
+          segActual.forEach((d) => used.add(d));
+        }
+      }
+
+      if (seriesList.length > 0) {
+        const singles = dayNums.filter((d) => !used.has(d));
+        const outputCount = seriesList.length + singles.length;
+        if (outputCount < bestOutputCount) {
+          bestOutputCount = outputCount;
+          bestResult = { seriesList, singles };
+        }
+      }
+    }
+
+    return bestResult;
+  }
+
+  /**
+   * Comprime una lista omogenea di occorrenze (stesso orario/luogo/avvisi) usando RRULE + EXDATE.
+   */
+  function compressDateGroup(items, dateField) {
+    const byDayNum = new Map();
+    for (const it of items) {
+      const dn = isoToDayNum(it[dateField]);
+      if (!byDayNum.has(dn)) byDayNum.set(dn, it);
+    }
+    const dayNums = Array.from(byDayNum.keys()).sort((a, b) => a - b);
+    if (dayNums.length < 3) {
+      return { series: [], singles: dayNums.map((dn) => byDayNum.get(dn)) };
+    }
+
+    const weeklyRes = findBestWeeklySeries(dayNums);
+    const intervalRes = findBestIntervalSeries(dayNums);
+
+    let chosen = null;
+    if (weeklyRes && intervalRes) {
+      const wCount = weeklyRes.seriesList.length + weeklyRes.singles.length;
+      const iCount = intervalRes.seriesList.length + intervalRes.singles.length;
+      chosen = wCount <= iCount ? weeklyRes : intervalRes;
+    } else {
+      chosen = weeklyRes || intervalRes;
+    }
+
+    if (!chosen) {
+      return { series: [], singles: dayNums.map((dn) => byDayNum.get(dn)) };
+    }
+
+    const series = chosen.seriesList.map((s) => ({
+      ...s,
+      sample: byDayNum.get(s.startDayNum),
+      startDateISO: dayNumToISO(s.startDayNum),
+      endDateISO: dayNumToISO(s.endDayNum),
+      exdateISOs: s.exdateDayNums.map(dayNumToISO),
+    }));
+    const singles = chosen.singles.map((dn) => byDayNum.get(dn));
+    return { series, singles };
+  }
+
+  function analyzeScheduleCompression(events) {
+    const groups = new Map();
+    for (const ev of events) {
+      const sig = [
+        ev.shiftCode,
+        ev.shiftStartTime,
+        ev.shiftEndTime,
+        ev.unit,
+        ev.hospital,
+        ev.alarmEnabled ? ev.minutesBeforeShift : 'noalarm',
+        ev.dayBeforeEnabled ? ev.dayBeforeMinutesBeforeShift : 'nodaybefore',
+      ].join('|');
+      if (!groups.has(sig)) groups.set(sig, []);
+      groups.get(sig).push(ev);
+    }
+
+    const seriesOut = [];
+    const singlesOut = [];
+    for (const list of groups.values()) {
+      const { series, singles } = compressDateGroup(list, 'shiftStartDate');
+      seriesOut.push(...series);
+      singlesOut.push(...singles);
+    }
+
+    return {
+      series: seriesOut,
+      singles: singlesOut,
+      originalCount: events.length,
+      totalVEvents: seriesOut.length + singlesOut.length,
+    };
+  }
+
+  /* ==================== EXPORT ICS (RFC 5545 + RRULE + VALARM) ==================== */
   function toIcsDateTime(dateISO, hhmm) {
     return `${dateISO.replace(/-/g, '')}T${hhmm.replace(':', '')}00`;
+  }
+
+  function toIcsUntilUtc(endDateISO, hhmm) {
+    // Se l'evento inizia prima delle 02:00 locali, 22:59:59Z di endDateISO è 23:59/00:59; altrimenti 23:59:59Z di endDateISO è sicuro
+    const startMin = timeToMinutes(hhmm);
+    if (startMin < 120) {
+      return `${endDateISO.replace(/-/g, '')}T225959Z`;
+    }
+    return `${endDateISO.replace(/-/g, '')}T235959Z`;
   }
 
   function toIcsUtcNow() {
@@ -406,26 +595,117 @@
     return parts.join('\r\n');
   }
 
-  /**
-   * Genera un file .ics RFC 5545 con VTIMEZONE Europe/Rome, VALARM e colori.
-   */
+  function appendShiftAlarms(lines, ev) {
+    if (ev.dayBeforeEnabled) {
+      lines.push('BEGIN:VALARM');
+      lines.push('ACTION:DISPLAY');
+      lines.push(`DESCRIPTION:${escapeIcsText(`Promemoria domani: Turno ${ev.shiftName} (${ev.shiftStartTime})`)}`);
+      lines.push(`TRIGGER:-PT${Math.max(1, Math.round(ev.dayBeforeMinutesBeforeShift))}M`);
+      lines.push('END:VALARM');
+    }
+    if (ev.alarmEnabled) {
+      lines.push('BEGIN:VALARM');
+      lines.push('ACTION:DISPLAY');
+      lines.push(`DESCRIPTION:${escapeIcsText(`${ev.alarmLabel} (${ev.shiftStartTime})`)}`);
+      lines.push(`TRIGGER:-PT${Math.max(0, Math.round(ev.minutesBeforeShift))}M`);
+      lines.push('END:VALARM');
+    }
+  }
+
+  function emitShiftVEvent(lines, dtstamp, ev, profile, recurrence) {
+    const profileLabel = profile ? [profile.cognome, profile.nome].filter(Boolean).join(' ').trim() : '';
+    const placeSuffix = ev.unit && ev.unit !== ev.shiftName ? ` - ${ev.unit}` : '';
+    const summary = `Turno ${ev.shiftName} (${ev.shiftCode})${placeSuffix}`;
+
+    const descParts = [];
+    if (profileLabel) {
+      descParts.push(`Profilo: ${profileLabel}${profile && profile.matricola ? ` (${profile.matricola})` : ''}`);
+    }
+    if (ev.hospital) descParts.push(`Luogo: ${ev.hospital}`);
+    if (ev.unit && ev.unit !== ev.hospital) descParts.push(`Attività: ${ev.unit}`);
+    descParts.push(`Turno: ${ev.shiftName} (${ev.shiftCode})`);
+    descParts.push(`Orario: ${ev.shiftStartTime} - ${ev.shiftEndTime}`);
+    if (recurrence) {
+      descParts.push(`Schema ricorrente: ${recurrence.descriptionLabel}`);
+    }
+    if (ev.dayBeforeEnabled) descParts.push(`Avviso giorno prima: ${ev.dayBeforeText}`);
+    if (ev.alarmEnabled) descParts.push(`Avviso / Sveglia: ${ev.alarmTime}`);
+
+    const uidBase = recurrence
+      ? `series-${ev.id}-${recurrence.startDateISO}-${recurrence.endDateISO}`
+      : `shift-${ev.id}`;
+    const uid = `${uidBase.replace(/[^a-zA-Z0-9-]/g, '')}@leggimiilturno`;
+
+    const startDate = recurrence ? recurrence.startDateISO : ev.shiftStartDate;
+    const endDate = recurrence
+      ? (ev.shiftEndDate !== ev.shiftStartDate ? addDaysISO(startDate, 1) : startDate)
+      : ev.shiftEndDate;
+
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${uid}`);
+    lines.push(`DTSTAMP:${dtstamp}`);
+    lines.push(`DTSTART;TZID=Europe/Rome:${toIcsDateTime(startDate, ev.shiftStartTime)}`);
+    lines.push(`DTEND;TZID=Europe/Rome:${toIcsDateTime(endDate, ev.shiftEndTime)}`);
+    if (recurrence) {
+      lines.push(`RRULE:${recurrence.rrule};UNTIL=${toIcsUntilUtc(recurrence.endDateISO, ev.shiftStartTime)}`);
+      if (recurrence.exdateISOs && recurrence.exdateISOs.length > 0) {
+        const exList = recurrence.exdateISOs.map((d) => toIcsDateTime(d, ev.shiftStartTime)).join(',');
+        lines.push(`EXDATE;TZID=Europe/Rome:${exList}`);
+      }
+    }
+    lines.push(`SUMMARY:${escapeIcsText(summary)}`);
+    if (ev.hospital || ev.unit) lines.push(`LOCATION:${escapeIcsText(ev.hospital || ev.unit)}`);
+    lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`);
+    lines.push('STATUS:CONFIRMED');
+    appendShiftAlarms(lines, ev);
+    lines.push('END:VEVENT');
+  }
+
+  function emitAlarmVEvent(lines, dtstamp, ev, recurrence) {
+    const alarmStartMin = timeToMinutes(ev.alarmTime);
+    const alarmEnd = minutesToTime(alarmStartMin + 5);
+    const startDate = recurrence ? recurrence.startDateISO : ev.alarmDate;
+    const endDate = alarmEnd.dayOffset > 0 ? addDaysISO(startDate, alarmEnd.dayOffset) : startDate;
+
+    const uidBase = recurrence
+      ? `alarm-series-${ev.id}-${recurrence.startDateISO}-${recurrence.endDateISO}`
+      : `alarm-${ev.id}`;
+    const uid = `${uidBase.replace(/[^a-zA-Z0-9-]/g, '')}@leggimiilturno`;
+
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${uid}`);
+    lines.push(`DTSTAMP:${dtstamp}`);
+    lines.push(`DTSTART;TZID=Europe/Rome:${toIcsDateTime(startDate, ev.alarmTime)}`);
+    lines.push(`DTEND;TZID=Europe/Rome:${toIcsDateTime(endDate, alarmEnd.time)}`);
+    if (recurrence) {
+      lines.push(`RRULE:${recurrence.rrule};UNTIL=${toIcsUntilUtc(recurrence.endDateISO, ev.alarmTime)}`);
+      if (recurrence.exdateISOs && recurrence.exdateISOs.length > 0) {
+        const exList = recurrence.exdateISOs.map((d) => toIcsDateTime(d, ev.alarmTime)).join(',');
+        lines.push(`EXDATE;TZID=Europe/Rome:${exList}`);
+      }
+    }
+    lines.push(`SUMMARY:${escapeIcsText(`⏰ Sveglia ${ev.shiftName} (${ev.shiftStartTime})`)}`);
+    if (ev.hospital || ev.unit) lines.push(`LOCATION:${escapeIcsText(ev.hospital || ev.unit)}`);
+    lines.push(`DESCRIPTION:${escapeIcsText(`Sveglia automatica per turno ${ev.shiftName} delle ${ev.shiftStartTime}.`)}`);
+    lines.push('BEGIN:VALARM');
+    lines.push('ACTION:DISPLAY');
+    lines.push(`DESCRIPTION:${escapeIcsText(`⏰ Sveglia ${ev.shiftName}`)}`);
+    lines.push('TRIGGER:PT0M');
+    lines.push('END:VALARM');
+    lines.push('END:VEVENT');
+  }
+
   function buildIcsContent(events, profile, options) {
-    const profileLabel = profile
-      ? [profile.cognome, profile.nome].filter(Boolean).join(' ').trim()
-      : '';
+    const profileLabel = profile ? [profile.cognome, profile.nome].filter(Boolean).join(' ').trim() : '';
     const opts = Object.assign(
       {
         includeShiftEvents: true,
         includeAlarmEvents: true,
-        includeSecondaryAlarm: true,
+        useRecurrence: true,
         calendarName: profileLabel ? `Turni ${profileLabel}` : 'I miei Turni',
-        colors: getDefaultCalendarColors(),
-        calendarColorHex: null,
       },
       options || {}
     );
-
-    const colors = Object.assign(getDefaultCalendarColors(), opts.colors || {});
 
     const lines = [
       'BEGIN:VCALENDAR',
@@ -435,14 +715,6 @@
       'METHOD:PUBLISH',
       `X-WR-CALNAME:${escapeIcsText(opts.calendarName)}`,
       'X-WR-TIMEZONE:Europe/Rome',
-    ];
-
-    if (opts.calendarColorHex) {
-      lines.push(`X-APPLE-CALENDAR-COLOR:${opts.calendarColorHex.toUpperCase()}`);
-      lines.push(`COLOR:${nearestCss3ColorName(opts.calendarColorHex)}`);
-    }
-
-    lines.push(
       'BEGIN:VTIMEZONE',
       'TZID:Europe/Rome',
       'X-LIC-LOCATION:Europe/Rome',
@@ -460,90 +732,45 @@
       'DTSTART:19701025T030000',
       'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
       'END:STANDARD',
-      'END:VTIMEZONE'
-    );
+      'END:VTIMEZONE',
+    ];
 
     const dtstamp = toIcsUtcNow();
 
-    for (const ev of events) {
-      if (opts.includeShiftEvents) {
-        const uid = `shift-${ev.id.replace(/[^a-zA-Z0-9-]/g, '')}@leggimiilturno`;
-        const placeSuffix = ev.unit && ev.unit !== ev.shiftName ? ` - ${ev.unit}` : '';
-        const summary = `Turno ${ev.shiftName} (${ev.shiftCode})${placeSuffix}`;
-        const descParts = [];
-        if (profileLabel) {
-          descParts.push(`Profilo: ${profileLabel}${profile && profile.matricola ? ` (${profile.matricola})` : ''}`);
+    if (opts.includeShiftEvents) {
+      if (opts.useRecurrence) {
+        const compressed = analyzeScheduleCompression(events);
+        for (const s of compressed.series) {
+          emitShiftVEvent(lines, dtstamp, s.sample, profile, s);
         }
-        if (ev.hospital) descParts.push(`Luogo: ${ev.hospital}`);
-        if (ev.unit && ev.unit !== ev.hospital) descParts.push(`Attività / Reparto: ${ev.unit}`);
-        descParts.push(`Turno: ${ev.shiftName} (${ev.shiftCode})`);
-        descParts.push(`Orario: ${ev.shiftStartTime} - ${ev.shiftEndTime}`);
-        if (ev.alarmEnabled) {
-          descParts.push(`Sveglia intelligente: ${ev.alarmTime} (${ev.alarmDate})`);
-          if (opts.includeSecondaryAlarm && ev.secondaryAlarmTime) {
-            descParts.push(`Seconda sveglia: ${ev.secondaryAlarmTime}`);
-          }
+        for (const ev of compressed.singles) {
+          emitShiftVEvent(lines, dtstamp, ev, profile, null);
         }
-
-        const evColorHex = colors[ev.shiftCode] || ev.shiftColor || '#0f766e';
-        lines.push('BEGIN:VEVENT');
-        lines.push(`UID:${uid}`);
-        lines.push(`DTSTAMP:${dtstamp}`);
-        lines.push(`DTSTART;TZID=Europe/Rome:${toIcsDateTime(ev.shiftStartDate, ev.shiftStartTime)}`);
-        lines.push(`DTEND;TZID=Europe/Rome:${toIcsDateTime(ev.shiftEndDate, ev.shiftEndTime)}`);
-        lines.push(`SUMMARY:${escapeIcsText(summary)}`);
-        if (ev.hospital || ev.unit) {
-          lines.push(`LOCATION:${escapeIcsText(ev.hospital || ev.unit)}`);
+      } else {
+        for (const ev of events) {
+          emitShiftVEvent(lines, dtstamp, ev, profile, null);
         }
-        lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`);
-        lines.push(`CATEGORIES:${escapeIcsText(ev.shiftName)}`);
-        lines.push(`COLOR:${nearestCss3ColorName(evColorHex)}`);
-        lines.push('STATUS:CONFIRMED');
-
-        if (ev.alarmEnabled) {
-          lines.push('BEGIN:VALARM');
-          lines.push('ACTION:DISPLAY');
-          lines.push(`DESCRIPTION:${escapeIcsText(`${ev.alarmLabel} (${ev.shiftStartTime})`)}`);
-          lines.push(`TRIGGER:-PT${Math.max(0, Math.round(ev.minutesBeforeShift))}M`);
-          lines.push('END:VALARM');
-
-          if (opts.includeSecondaryAlarm && ev.secondaryAlarmTime) {
-            lines.push('BEGIN:VALARM');
-            lines.push('ACTION:DISPLAY');
-            lines.push(`DESCRIPTION:${escapeIcsText(`Seconda sveglia: ${ev.shiftName} (${ev.shiftStartTime})`)}`);
-            lines.push(`TRIGGER:-PT${Math.max(0, Math.round(ev.secondaryMinutesBeforeShift))}M`);
-            lines.push('END:VALARM');
-          }
-        }
-
-        lines.push('END:VEVENT');
       }
+    }
 
-      if (opts.includeAlarmEvents && ev.alarmEnabled && ev.alarmDate && ev.alarmTime) {
-        const alarmStartMin = timeToMinutes(ev.alarmTime);
-        const alarmEnd = minutesToTime(alarmStartMin + 5);
-        const alarmEndDate = alarmEnd.dayOffset > 0 ? addDaysISO(ev.alarmDate, alarmEnd.dayOffset) : ev.alarmDate;
-        const alarmUid = `alarm-${ev.id.replace(/[^a-zA-Z0-9-]/g, '')}@leggimiilturno`;
-        const alarmColorHex = colors.ALARM || '#e11d48';
-
-        lines.push('BEGIN:VEVENT');
-        lines.push(`UID:${alarmUid}`);
-        lines.push(`DTSTAMP:${dtstamp}`);
-        lines.push(`DTSTART;TZID=Europe/Rome:${toIcsDateTime(ev.alarmDate, ev.alarmTime)}`);
-        lines.push(`DTEND;TZID=Europe/Rome:${toIcsDateTime(alarmEndDate, alarmEnd.time)}`);
-        lines.push(`SUMMARY:${escapeIcsText(`⏰ Sveglia ${ev.shiftName} (${ev.shiftStartTime})`)}`);
-        if (ev.hospital || ev.unit) {
-          lines.push(`LOCATION:${escapeIcsText(ev.hospital || ev.unit)}`);
+    if (opts.includeAlarmEvents) {
+      const alarmEvents = events.filter((e) => e.alarmEnabled && e.alarmDate && e.alarmTime);
+      if (opts.useRecurrence) {
+        const alarmGroups = new Map();
+        for (const ev of alarmEvents) {
+          const sig = `${ev.shiftCode}|${ev.alarmTime}|${ev.shiftStartTime}|${ev.unit}|${ev.hospital}`;
+          if (!alarmGroups.has(sig)) alarmGroups.set(sig, []);
+          alarmGroups.get(sig).push(ev);
         }
-        lines.push(`DESCRIPTION:${escapeIcsText(`Sveglia automatica per turno ${ev.shiftName} delle ${ev.shiftStartTime}.`)}`);
-        lines.push('CATEGORIES:Sveglia');
-        lines.push(`COLOR:${nearestCss3ColorName(alarmColorHex)}`);
-        lines.push('BEGIN:VALARM');
-        lines.push('ACTION:DISPLAY');
-        lines.push(`DESCRIPTION:${escapeIcsText(`⏰ Sveglia ${ev.shiftName}`)}`);
-        lines.push('TRIGGER:PT0M');
-        lines.push('END:VALARM');
-        lines.push('END:VEVENT');
+        for (const list of alarmGroups.values()) {
+          const { series, singles } = compressDateGroup(list, 'alarmDate');
+          for (const s of series) emitAlarmVEvent(lines, dtstamp, s.sample, s);
+          for (const ev of singles) emitAlarmVEvent(lines, dtstamp, ev, null);
+        }
+      } else {
+        for (const ev of alarmEvents) {
+          emitAlarmVEvent(lines, dtstamp, ev, null);
+        }
       }
     }
 
@@ -557,8 +784,7 @@
       .map((e) => ({
         alarmDate: e.alarmDate,
         alarmTime: e.alarmTime,
-        secondaryAlarmDate: e.secondaryAlarmDate,
-        secondaryAlarmTime: e.secondaryAlarmTime,
+        dayBeforeText: e.dayBeforeEnabled ? e.dayBeforeText : null,
         label: e.alarmLabel,
         shiftDate: e.dateISO,
         shiftCode: e.shiftCode,
@@ -582,7 +808,7 @@
 
   function buildAlarmsCsv(events) {
     const header = [
-      'Data Sveglia', 'Ora Sveglia', 'Seconda Sveglia', 'Data Turno',
+      'Data Sveglia', 'Ora Sveglia', 'Avviso Giorno Prima', 'Data Turno',
       'Giorno', 'Turno', 'Inizio Turno', 'Fine Turno', 'Attività / Luogo',
     ].join(';');
 
@@ -592,7 +818,7 @@
         [
           e.alarmDate,
           e.alarmTime,
-          e.secondaryAlarmTime || '',
+          e.dayBeforeEnabled ? e.dayBeforeText : '',
           e.dateISO,
           e.weekday,
           e.shiftName,
@@ -610,10 +836,10 @@
     getDefaultShiftTypes,
     createShiftType,
     getDefaultAlarmRule,
-    getDefaultCalendarColors,
     hexToSoftBg,
     computeAlarmForShift,
     buildStudentCalendar,
+    analyzeScheduleCompression,
     buildIcsContent,
     buildAlarmsJson,
     buildAlarmsCsv,

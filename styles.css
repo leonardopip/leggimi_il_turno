@@ -378,6 +378,87 @@ body {
   background: #f0fdfa;
 }
 
+.dropzone.has-file {
+  border-style: solid;
+  border-color: #10b981;
+  background: #ecfdf5;
+}
+
+.fallback-trigger-row {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.fallback-panel {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.add-shift-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.add-shift-inline input {
+  width: 140px;
+  padding: 6px 9px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+
+.recurrence-info-box {
+  background: #fff;
+  border: 1px solid #99f6e4;
+  border-left: 4px solid var(--primary);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.82rem;
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.day-before-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.8rem;
+}
+
+.day-before-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.day-before-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-before-controls select,
+.day-before-controls input {
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.8rem;
+}
+
 .dropzone-icon {
   font-size: 42px;
   margin-bottom: 10px;
@@ -1126,108 +1207,6 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* Color Picker & Split ICS */
-.color-config-box {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-  display: grid;
-  gap: 10px;
-}
-
-.color-config-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 0.86rem;
-}
-
-.color-options-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 8px;
-}
-
-.color-option-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-alt);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.color-option-item input[type="color"] {
-  width: 28px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.color-tip {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  line-height: 1.4;
-}
-
-.split-ics-section {
-  display: grid;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border-strong);
-}
-
-.split-ics-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--text-muted);
-}
-
-.split-ics-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.btn-color-ics {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: #fff;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-  .btn-color-ics:hover {
-  background: var(--surface-alt);
-}
-
-.color-swatch-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  border: 1px solid rgba(15, 23, 42, 0.2);
 }
 
 /* Source Tabs & Universal Builders (Phase 1 & 2) */

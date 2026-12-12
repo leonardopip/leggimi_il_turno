@@ -21,7 +21,7 @@
         <div class="brand-icon" aria-hidden="true">🗓️</div>
         <div>
           <h1>Leggimi il Turno</h1>
-          <p class="brand-sub">Trasforma qualsiasi schema turni in calendario e sveglie intelligenti sul telefono</p>
+          <p class="brand-sub">Carica i tuoi turni e crea il calendario con sveglie intelligenti sul telefono</p>
         </div>
       </div>
       <div class="privacy-pill" title="I tuoi turni vengono elaborati solo sul tuo dispositivo">
@@ -34,7 +34,7 @@
     <nav class="stepper" aria-label="Fasi di configurazione">
       <button type="button" class="step-item active" data-step="1">
         <span class="step-num">1</span>
-        <span class="step-label">Schema Turni</span>
+        <span class="step-label">File Turni</span>
       </button>
       <div class="step-connector" aria-hidden="true"></div>
       <button type="button" class="step-item" data-step="2" disabled>
@@ -44,7 +44,7 @@
       <div class="step-connector" aria-hidden="true"></div>
       <button type="button" class="step-item" data-step="3" disabled>
         <span class="step-num">3</span>
-        <span class="step-label">Orari &amp; Sveglie</span>
+        <span class="step-label">Orari &amp; Avvisi</span>
       </button>
       <div class="step-connector" aria-hidden="true"></div>
       <button type="button" class="step-item" data-step="4" disabled>
@@ -54,144 +54,44 @@
     </nav>
 
     <main class="main-content">
-      <!-- FASE 1: INSERIMENTO / CARICAMENTO SCHEMA TURNI -->
+      <!-- FASE 1: SOLO RICHIESTA FILE (PULITA E UGUALE SU PC E TELEFONO) -->
       <section id="phase-1" class="phase-card active" aria-labelledby="p1-title">
         <div class="phase-header">
           <span class="phase-badge">Fase 1 di 4</span>
-          <h2 id="p1-title">Inserisci il tuo schema turni</h2>
+          <h2 id="p1-title">Carica il file dei turni</h2>
           <p class="phase-desc">
-            Carica un file dei turni (<strong>PDF</strong>, <strong>CSV/Excel</strong> o <strong>JSON</strong>) oppure crea subito il tuo calendario manualmente o a rotazione.
+            Seleziona o trascina qui il tuo file dei turni (<strong>PDF</strong>, <strong>CSV/Excel</strong> o <strong>JSON</strong>).
+            Tutto viene elaborato sul tuo dispositivo.
           </p>
         </div>
 
-        <div class="source-tabs" role="tablist">
-          <button type="button" class="source-tab active" data-source="file" role="tab" aria-selected="true">📄 Carica File (PDF / CSV)</button>
-          <button type="button" class="source-tab" data-source="cycle" role="tab" aria-selected="false">🔁 Genera a Rotazione</button>
-          <button type="button" class="source-tab" data-source="manual" role="tab" aria-selected="false">✏️ Compila / Incolla</button>
-        </div>
+        <input type="file" id="file-input" accept=".pdf,.csv,.tsv,.txt,.json,application/pdf,text/csv" hidden />
 
-        <!-- TAB 1: UPLOAD FILE -->
-        <div id="source-file" class="source-panel active">
-          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Trascina qui il file dei turni o clicca per selezionarlo">
-            <input type="file" id="file-input" accept=".pdf,.csv,.tsv,.txt,.json,application/pdf,text/csv" hidden />
-            <div class="dropzone-icon" aria-hidden="true">📂</div>
-            <p class="dropzone-title">Trascina qui il file dei turni</p>
-            <p class="dropzone-sub">Supporta PDF (tabelle turni, griglie mensili, elenchi), CSV / Excel (.csv) e JSON</p>
-            <div class="dropzone-actions">
-              <button type="button" id="btn-choose-file" class="btn btn-primary">Scegli file dal dispositivo</button>
-              <button type="button" id="btn-download-csv-template" class="btn btn-secondary">Scarica modello CSV</button>
-              <button type="button" id="btn-load-sample" class="btn btn-ghost btn-sm">Carica PDF di esempio</button>
-            </div>
-          </div>
-
-          <div id="csv-month-prompt" class="inline-prompt hidden">
-            <strong>Il file contiene giorni numerati (1–31) senza mese/anno:</strong>
-            <div class="inline-prompt-fields">
-              <label>Mese
-                <select id="csv-fallback-month">
-                  <option value="1">Gennaio</option><option value="2">Febbraio</option><option value="3">Marzo</option>
-                  <option value="4">Aprile</option><option value="5">Maggio</option><option value="6">Giugno</option>
-                  <option value="7">Luglio</option><option value="8">Agosto</option><option value="9">Settembre</option>
-                  <option value="10">Ottobre</option><option value="11">Novembre</option><option value="12">Dicembre</option>
-                </select>
-              </label>
-              <label>Anno
-                <input type="number" id="csv-fallback-year" min="2020" max="2040" value="2026" />
-              </label>
-              <button type="button" id="btn-apply-csv-month" class="btn btn-primary btn-sm">Applica mese</button>
-            </div>
+        <div id="dropzone" class="dropzone" tabindex="0" aria-label="Trascina qui il file dei turni oppure clicca per sceglierlo">
+          <div class="dropzone-icon" id="dropzone-icon" aria-hidden="true">📄</div>
+          <p class="dropzone-title" id="dropzone-title">Trascina qui il file dei turni</p>
+          <p class="dropzone-sub" id="dropzone-sub">PDF, CSV / Excel o JSON</p>
+          <div class="dropzone-actions">
+            <button type="button" id="btn-choose-file" class="btn btn-primary btn-lg">Scegli file dal dispositivo</button>
           </div>
         </div>
 
-        <!-- TAB 2: GENERATORE A ROTAZIONE -->
-        <div id="source-cycle" class="source-panel">
-          <div class="builder-box">
-            <div class="builder-row">
-              <div class="field">
-                <label for="cycle-start">Data inizio</label>
-                <input type="date" id="cycle-start" />
-              </div>
-              <div class="field">
-                <label for="cycle-end">Data fine</label>
-                <input type="date" id="cycle-end" />
-              </div>
-              <div class="field">
-                <label for="cycle-place">Luogo / Attività (opzionale)</label>
-                <input type="text" id="cycle-place" placeholder="Es. Lavoro, Ufficio, Negozio..." />
-              </div>
-            </div>
-
-            <div class="cycle-editor">
-              <label class="field-label">Sequenza che si ripete (clicca per aggiungere giorni al ciclo):</label>
-              <div class="cycle-palette">
-                <button type="button" class="chip-add badge-M" data-cycle-add="M">+ Mattina (M)</button>
-                <button type="button" class="chip-add badge-P" data-cycle-add="P">+ Pomeriggio (P)</button>
-                <button type="button" class="chip-add badge-N" data-cycle-add="N">+ Notte (N)</button>
-                <button type="button" class="chip-add badge-G" data-cycle-add="G">+ Giornaliero (G)</button>
-                <button type="button" class="chip-add badge-R" data-cycle-add="R">+ Riposo (R)</button>
-                <div class="custom-code-add">
-                  <input type="text" id="cycle-custom-code" maxlength="8" placeholder="Altro es. T1" />
-                  <button type="button" id="btn-cycle-add-custom" class="btn btn-secondary btn-sm">+ Aggiungi</button>
-                </div>
-              </div>
-
-              <div class="cycle-sequence-wrap">
-                <div id="cycle-sequence-list" class="cycle-sequence-list"></div>
-                <button type="button" id="btn-cycle-clear" class="btn-link">Svuota sequenza</button>
-              </div>
-            </div>
-
-            <div class="builder-actions">
-              <button type="button" id="btn-generate-cycle" class="btn btn-primary">Genera schema da questa rotazione</button>
-              <span class="hint-text">Esempio: P → M → N → Riposo → Riposo, oppure 5 giorni G + 2 Riposo.</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 3: COMPILAZIONE / INCOLLA RAPIDO -->
-        <div id="source-manual" class="source-panel">
-          <div class="builder-box">
-            <div class="builder-row">
-              <div class="field">
-                <label for="manual-month">Mese da compilare</label>
-                <select id="manual-month">
-                  <option value="1">Gennaio</option><option value="2">Febbraio</option><option value="3">Marzo</option>
-                  <option value="4">Aprile</option><option value="5">Maggio</option><option value="6">Giugno</option>
-                  <option value="7">Luglio</option><option value="8">Agosto</option><option value="9">Settembre</option>
-                  <option value="10">Ottobre</option><option value="11">Novembre</option><option value="12">Dicembre</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="manual-year">Anno</label>
-                <input type="number" id="manual-year" min="2020" max="2040" value="2026" />
-              </div>
-              <div class="field">
-                <label for="manual-place">Luogo / Attività (opzionale)</label>
-                <input type="text" id="manual-place" placeholder="Es. Turni Lavoro" />
-              </div>
-            </div>
-
-            <div class="manual-brush-bar">
-              <span>Turno selezionato per il click sui giorni:</span>
-              <div id="manual-brush-buttons" class="cycle-palette"></div>
-            </div>
-
-            <div id="manual-days-grid" class="manual-days-grid"></div>
-
-            <details class="details-box" style="margin-top:12px;">
-              <summary>Oppure incolla un elenco testuale (es. da WhatsApp / note / Excel)</summary>
-              <div class="details-body">
-                <p style="margin-top:0;">Una riga per giorno nel formato <code>GG/MM turno</code> oppure <code>AAAA-MM-GG turno</code> (es. <code>14/12 M</code>, <code>15/12 P</code>, <code>16/12 Riposo</code>):</p>
-                <textarea id="quick-paste-text" rows="4" placeholder="14/12/2026 M&#10;15/12/2026 P&#10;16/12/2026 N&#10;17/12/2026 R"></textarea>
-                <div style="margin-top:8px;">
-                  <button type="button" id="btn-parse-paste" class="btn btn-secondary btn-sm">Importa testo</button>
-                </div>
-              </div>
-            </details>
-
-            <div class="builder-actions" style="margin-top:14px;">
-              <button type="button" id="btn-apply-manual" class="btn btn-primary">Usa i turni compilati</button>
-            </div>
+        <!-- Prompt mostrato SOLO se il file ha giorni 1-31 senza mese/anno -->
+        <div id="csv-month-prompt" class="inline-prompt hidden">
+          <strong>Mi serve un'informazione in più:</strong> il file contiene i giorni (1–31) ma non indica il mese e l'anno. Quali sono?
+          <div class="inline-prompt-fields">
+            <label>Mese
+              <select id="csv-fallback-month">
+                <option value="1">Gennaio</option><option value="2">Febbraio</option><option value="3">Marzo</option>
+                <option value="4">Aprile</option><option value="5">Maggio</option><option value="6">Giugno</option>
+                <option value="7">Luglio</option><option value="8">Agosto</option><option value="9">Settembre</option>
+                <option value="10">Ottobre</option><option value="11">Novembre</option><option value="12">Dicembre</option>
+              </select>
+            </label>
+            <label>Anno
+              <input type="number" id="csv-fallback-year" min="2020" max="2040" value="2026" />
+            </label>
+            <button type="button" id="btn-apply-csv-month" class="btn btn-primary btn-sm">Applica mese</button>
           </div>
         </div>
 
@@ -200,27 +100,129 @@
         <div id="parse-summary" class="summary-grid hidden">
           <div class="stat-card">
             <span class="stat-value" id="stat-months">0</span>
-            <span class="stat-label" id="stat-months-label">Mesi / Periodi</span>
+            <span class="stat-label">Mesi rilevati</span>
           </div>
           <div class="stat-card">
             <span class="stat-value" id="stat-students">0</span>
-            <span class="stat-label" id="stat-students-label">Persone / Turni trovati</span>
+            <span class="stat-label">Persone / Turni</span>
           </div>
           <div class="stat-card">
             <span class="stat-value" id="stat-hospitals">0</span>
-            <span class="stat-label" id="stat-hospitals-label">Codici turno rilevati</span>
+            <span class="stat-label">Codici turno</span>
           </div>
         </div>
 
         <details id="parse-details" class="details-box hidden">
-          <summary>Dettagli estratti (verifica rapida)</summary>
+          <summary>Dettagli estratti dal file</summary>
           <div id="parse-details-body" class="details-body"></div>
         </details>
+
+        <!-- Azione secondaria discreta: aperta automaticamente solo se il file non è leggibile -->
+        <div class="fallback-trigger-row">
+          <button type="button" id="btn-toggle-manual-fallback" class="btn-link">
+            Non hai un file o non riesco a leggerlo? Inserisci i turni manualmente / a rotazione
+          </button>
+        </div>
+
+        <div id="manual-fallback-panel" class="fallback-panel hidden">
+          <div class="source-tabs" role="tablist">
+            <button type="button" class="source-tab active" data-source="cycle" role="tab" aria-selected="true">🔁 Genera a Rotazione</button>
+            <button type="button" class="source-tab" data-source="manual" role="tab" aria-selected="false">✏️ Compila / Incolla</button>
+          </div>
+
+          <div id="source-cycle" class="source-panel active">
+            <div class="builder-box">
+              <div class="builder-row">
+                <div class="field">
+                  <label for="cycle-start">Data inizio</label>
+                  <input type="date" id="cycle-start" />
+                </div>
+                <div class="field">
+                  <label for="cycle-end">Data fine</label>
+                  <input type="date" id="cycle-end" />
+                </div>
+                <div class="field">
+                  <label for="cycle-place">Luogo / Attività (opzionale)</label>
+                  <input type="text" id="cycle-place" placeholder="Es. Lavoro, Ufficio..." />
+                </div>
+              </div>
+
+              <div class="cycle-editor">
+                <label class="field-label">Sequenza che si ripete (clicca per aggiungere giorni al ciclo):</label>
+                <div class="cycle-palette">
+                  <button type="button" class="chip-add badge-M" data-cycle-add="M">+ Mattina (M)</button>
+                  <button type="button" class="chip-add badge-P" data-cycle-add="P">+ Pomeriggio (P)</button>
+                  <button type="button" class="chip-add badge-N" data-cycle-add="N">+ Notte (N)</button>
+                  <button type="button" class="chip-add badge-G" data-cycle-add="G">+ Giornaliero (G)</button>
+                  <button type="button" class="chip-add badge-R" data-cycle-add="R">+ Riposo (R)</button>
+                  <div class="custom-code-add">
+                    <input type="text" id="cycle-custom-code" maxlength="8" placeholder="Altro es. T1" />
+                    <button type="button" id="btn-cycle-add-custom" class="btn btn-secondary btn-sm">+ Aggiungi</button>
+                  </div>
+                </div>
+                <div class="cycle-sequence-wrap">
+                  <div id="cycle-sequence-list" class="cycle-sequence-list"></div>
+                  <button type="button" id="btn-cycle-clear" class="btn-link">Svuota sequenza</button>
+                </div>
+              </div>
+
+              <div class="builder-actions">
+                <button type="button" id="btn-generate-cycle" class="btn btn-primary">Genera schema da questa rotazione</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="source-manual" class="source-panel">
+            <div class="builder-box">
+              <div class="builder-row">
+                <div class="field">
+                  <label for="manual-month">Mese da compilare</label>
+                  <select id="manual-month">
+                    <option value="1">Gennaio</option><option value="2">Febbraio</option><option value="3">Marzo</option>
+                    <option value="4">Aprile</option><option value="5">Maggio</option><option value="6">Giugno</option>
+                    <option value="7">Luglio</option><option value="8">Agosto</option><option value="9">Settembre</option>
+                    <option value="10">Ottobre</option><option value="11">Novembre</option><option value="12">Dicembre</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="manual-year">Anno</label>
+                  <input type="number" id="manual-year" min="2020" max="2040" value="2026" />
+                </div>
+                <div class="field">
+                  <label for="manual-place">Luogo / Attività (opzionale)</label>
+                  <input type="text" id="manual-place" placeholder="Es. Turni Lavoro" />
+                </div>
+              </div>
+
+              <div class="manual-brush-bar">
+                <span>Turno selezionato per il click sui giorni:</span>
+                <div id="manual-brush-buttons" class="cycle-palette"></div>
+              </div>
+
+              <div id="manual-days-grid" class="manual-days-grid"></div>
+
+              <details class="details-box" style="margin-top:12px;">
+                <summary>Oppure incolla un elenco testuale (es. 14/12 M)</summary>
+                <div class="details-body">
+                  <textarea id="quick-paste-text" rows="4" placeholder="14/12/2026 M&#10;15/12/2026 P&#10;16/12/2026 N&#10;17/12/2026 R"></textarea>
+                  <div style="margin-top:8px;">
+                    <button type="button" id="btn-parse-paste" class="btn btn-secondary btn-sm">Importa testo</button>
+                  </div>
+                </div>
+              </details>
+
+              <div class="builder-actions" style="margin-top:14px;">
+                <button type="button" id="btn-apply-manual" class="btn btn-primary">Usa i turni compilati</button>
+                <button type="button" id="btn-download-csv-template" class="btn btn-secondary btn-sm">Scarica modello CSV</button>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <div class="phase-footer">
           <div></div>
           <button type="button" id="btn-to-phase-2" class="btn btn-primary btn-lg" disabled>
-            Continua al profilo →
+            Continua →
           </button>
         </div>
       </section>
@@ -231,7 +233,7 @@
           <span class="phase-badge">Fase 2 di 4</span>
           <h2 id="p2-title">Identifica il tuo profilo</h2>
           <p class="phase-desc" id="p2-desc">
-            Inserisci i tuoi dati per filtrare i tuoi turni dal file oppure personalizza l'intestazione del calendario.
+            Inserisci i tuoi dati per trovare i tuoi turni nel file oppure personalizza l'intestazione del calendario.
           </p>
         </div>
 
@@ -278,21 +280,21 @@
         </div>
 
         <div class="phase-footer">
-          <button type="button" class="btn btn-ghost" data-goto="1">← Cambia schema</button>
+          <button type="button" class="btn btn-ghost" data-goto="1">← Cambia file</button>
           <button type="button" id="btn-to-phase-3" class="btn btn-primary btn-lg" disabled>
-            Configura orari e sveglie →
+            Configura orari e avvisi →
           </button>
         </div>
       </section>
 
-      <!-- FASE 3: ORARI & SVEGLIE INTELLIGENTI DINAMICHE -->
+      <!-- FASE 3: ORARI & AVVISI / SVEGLIE INTELLIGENTI -->
       <section id="phase-3" class="phase-card" aria-labelledby="p3-title">
         <div class="phase-header">
           <span class="phase-badge">Fase 3 di 4</span>
-          <h2 id="p3-title">Orari dei turni e Sveglie Intelligenti</h2>
+          <h2 id="p3-title">Orari dei turni e Avvisi / Sveglie</h2>
           <p class="phase-desc">
-            Imposta orari e nomi per ciascun codice turno rilevato e decidi tu come gestire le sveglie:
-            anticipo personalizzato (es. 2h prima della mattina, 1h prima del pomeriggio) oppure orario fisso.
+            Imposta gli orari di inizio e fine per ciascun turno. Di default ogni evento avrà l'avviso
+            <strong>il giorno prima</strong> e <strong>1 ora prima</strong>, ma puoi modificarli liberamente.
           </p>
         </div>
 
@@ -300,9 +302,14 @@
           <div class="config-panel">
             <div class="panel-title-row">
               <h3>1. Tipi di turno e Orari</h3>
-              <button type="button" id="btn-add-shift-type" class="btn-link">+ Aggiungi codice turno</button>
+              <button type="button" id="btn-toggle-add-shift" class="btn-link">+ Aggiungi codice</button>
             </div>
             <p class="panel-note">Personalizza nome, orario di inizio/fine o segna un codice come "Riposo".</p>
+
+            <div id="add-shift-inline" class="add-shift-inline hidden">
+              <input type="text" id="new-shift-code-input" maxlength="8" placeholder="Codice es. T1" />
+              <button type="button" id="btn-confirm-add-shift" class="btn btn-primary btn-sm">Aggiungi</button>
+            </div>
 
             <div id="shift-types-container" class="shift-times-grid"></div>
 
@@ -318,10 +325,10 @@
 
           <div class="config-panel">
             <div class="panel-title-row">
-              <h3>2. Regole Sveglie Intelligenti</h3>
-              <button type="button" id="btn-reset-alarms" class="btn-link">Ripristina consigliati</button>
+              <h3>2. Avvisi e Sveglie per ogni turno</h3>
+              <button type="button" id="btn-reset-alarms" class="btn-link">Ripristina default</button>
             </div>
-            <p class="panel-note">Scegli se suonare tot ore/minuti prima del turno o a un orario fisso.</p>
+            <p class="panel-note">Default: 1 giorno prima + 1 ora prima. Puoi cambiare ore/minuti o orario fisso.</p>
 
             <div id="alarm-rules-container" class="alarm-rules-list"></div>
           </div>
@@ -332,7 +339,7 @@
         <div class="phase-footer">
           <button type="button" class="btn btn-ghost" data-goto="2">← Modifica profilo</button>
           <button type="button" id="btn-to-phase-4" class="btn btn-primary btn-lg">
-            Genera Calendario e Sveglie →
+            Genera Calendario →
           </button>
         </div>
       </section>
@@ -343,56 +350,37 @@
           <span class="phase-badge">Fase 4 di 4</span>
           <h2 id="p4-title">Il tuo Calendario &amp; Integrazione Telefono</h2>
           <p class="phase-desc" id="p4-summary-desc">
-            Visualizza i tuoi turni, modifica eventuali giorni singoli, scegli i colori ed esporta il calendario sul telefono.
+            Visualizza i tuoi turni, modifica eventuali giorni singoli e scarica il calendario <code>.ics</code> per il telefono.
           </p>
         </div>
 
-        <!-- Statistiche turni -->
         <div id="calendar-stats" class="summary-grid stats-4"></div>
 
-        <!-- Barra export / integrazione -->
         <div class="integration-hub">
           <div class="hub-card hub-primary">
             <div class="hub-head">
               <span class="hub-icon" aria-hidden="true">📅</span>
               <div>
-                <h3>1. Integra nei Calendari (Apple, Google, Outlook)</h3>
-                <p>Ogni turno include orario, luogo/attività e l'allarme <code>VALARM</code> calcolato con le tue regole.</p>
+                <h3>1. Integra nel Calendario (Apple, Google, Outlook)</h3>
+                <p>Il file <code>.ics</code> include gli avvisi configurati (giorno prima + preavviso/sveglia) e raggruppa automaticamente gli schemi che si ripetono.</p>
               </div>
             </div>
 
-            <div class="color-config-box">
-              <div class="color-config-head">
-                <strong>Colori eventi e sveglie</strong>
-                <span class="hint-text">Scegli i colori prima di importare sul telefono</span>
-              </div>
-              <div id="calendar-colors-grid" class="color-options-grid"></div>
-              <p class="color-tip">
-                <strong>Nota per iPhone e Google Calendar:</strong> un singolo file <code>.ics</code> importa tutti gli eventi nello stesso calendario (quindi con un solo colore). Per avere <strong>colori diversi per ogni turno e per le sveglie</strong>, scarica i file separati qui sotto e importali in calendari distinti sul telefono!
-              </p>
-            </div>
+            <div id="recurrence-info-box" class="recurrence-info-box hidden"></div>
 
             <div class="hub-options">
               <label class="checkbox-inline">
                 <input type="checkbox" id="opt-include-alarm-events" checked />
-                Includi anche eventi dedicati <strong>"⏰ Sveglia"</strong> nel file unico
-              </label>
-              <label class="checkbox-inline">
-                <input type="checkbox" id="opt-include-secondary-alarm" checked />
-                Includi eventuale pre-allarme / seconda sveglia se configurata
+                Includi anche eventi dedicati <strong>"⏰ Sveglia"</strong> all'ora dell'avviso principale (utile per automazioni iPhone/Android)
               </label>
             </div>
             <div class="hub-actions">
-              <button type="button" id="btn-download-ics" class="btn btn-primary">
-                ⬇ Scarica file unico (.ics)
+              <button type="button" id="btn-download-ics" class="btn btn-primary btn-lg">
+                ⬇ Scarica Calendario (.ics)
               </button>
               <button type="button" id="btn-download-alarms-only-ics" class="btn btn-secondary">
                 ⏰ Solo Sveglie (.ics)
               </button>
-            </div>
-            <div class="split-ics-section">
-              <span class="split-ics-label">Scarica separati per colore (consigliato su telefono):</span>
-              <div id="split-ics-buttons" class="split-ics-buttons"></div>
             </div>
           </div>
 
@@ -400,32 +388,30 @@
             <div class="hub-head">
               <span class="hub-icon" aria-hidden="true">📱</span>
               <div>
-                <h3>2. Crea Sveglie Vere nell'Orologio del Telefono</h3>
-                <p>Le pagine web non possono scrivere direttamente nell'app Orologio per sicurezza, ma puoi automatizzarlo in 1 minuto:</p>
+                <h3>2. Sveglie Vere nell'Orologio del Telefono</h3>
+                <p>Oltre alle notifiche del calendario, puoi creare sveglie automatiche nell'app Orologio:</p>
               </div>
             </div>
 
             <div class="phone-tabs" role="tablist">
               <button type="button" class="tab-btn active" data-tab="ios" role="tab" aria-selected="true">iPhone (Comandi Rapidi)</button>
-              <button type="button" class="tab-btn" data-tab="android" role="tab" aria-selected="false">Android (MacroDroid / Orologio)</button>
-              <button type="button" class="tab-btn" data-tab="list" role="tab" aria-selected="false">Lista Sveglie / JSON</button>
+              <button type="button" class="tab-btn" data-tab="android" role="tab" aria-selected="false">Android (MacroDroid)</button>
+              <button type="button" class="tab-btn" data-tab="list" role="tab" aria-selected="false">Lista / JSON / CSV</button>
             </div>
 
             <div class="tab-panel active" id="tab-ios">
               <ol class="guide-steps">
-                <li>Importa il file <code>.ics</code> (con l'opzione eventi <strong>"⏰ Sveglia"</strong> attiva) su <strong>Calendario iPhone</strong>.</li>
-                <li>Apri l'app <strong>Comandi Rapidi</strong> → scheda <strong>Automazione</strong> → <strong>+</strong> → <strong>Ora del giorno</strong> (es. tutti i giorni alle <code>20:30</code>).</li>
-                <li>Aggiungi azione <strong>Trova eventi calendario</strong> dove <em>Data di inizio è Domani</em> e <em>Titolo contiene</em> <code>⏰ Sveglia</code>.</li>
+                <li>Importa il file <code>.ics</code> (con opzione <strong>"⏰ Sveglia"</strong> attiva) su <strong>Calendario iPhone</strong>.</li>
+                <li>Apri <strong>Comandi Rapidi</strong> → <strong>Automazione</strong> → <strong>+</strong> → <strong>Ora del giorno</strong> (es. <code>20:30</code>).</li>
+                <li>Aggiungi <strong>Trova eventi calendario</strong>: <em>Data di inizio è Domani</em> e <em>Titolo contiene</em> <code>⏰ Sveglia</code>.</li>
                 <li>Aggiungi <strong>Ripeti con ciascuno</strong> → <strong>Crea sveglia</strong> alle <em>Data di inizio</em> dell'evento.</li>
               </ol>
-              <p class="guide-note">Risultato: ogni sera l'iPhone legge il tuo turno di domani e imposta automaticamente la sveglia reale nell'app Orologio (che suona anche in Silenzioso / Full Immersion)!</p>
             </div>
 
             <div class="tab-panel" id="tab-android">
               <ol class="guide-steps">
-                <li>Importa il file <code>.ics</code> in <strong>Google Calendar</strong> (da browser o aprendo il file sul telefono).</li>
-                <li>Le notifiche <code>VALARM</code> suoneranno già automaticamente all'ora della sveglia.</li>
-                <li>Vuoi la <strong>sveglia vera dell'app Orologio</strong>? Con <strong>MacroDroid</strong> (gratuito): Trigger <em>Evento Calendario</em> (titolo contiene <code>⏰ Sveglia</code>, anticipo <code>0 min</code>) → Azione <em>Imposta Sveglia</em>, oppure importa il file JSON delle sveglie qui a fianco.</li>
+                <li>Importa il file <code>.ics</code> in <strong>Google Calendar</strong>: riceverai già gli avvisi impostati (giorno prima e prima del turno).</li>
+                <li>Per una sveglia dell'app Orologio: in <strong>MacroDroid</strong> usa Trigger <em>Evento Calendario</em> (titolo contiene <code>⏰ Sveglia</code>, anticipo <code>0 min</code>) → Azione <em>Imposta Sveglia</em>.</li>
               </ol>
               <div class="hub-actions compact">
                 <button type="button" id="btn-test-notification" class="btn btn-secondary btn-sm">🔔 Prova notifica browser</button>
@@ -436,14 +422,13 @@
               <div class="hub-actions compact">
                 <button type="button" id="btn-download-json" class="btn btn-secondary btn-sm">⬇ Scarica sveglie.json</button>
                 <button type="button" id="btn-download-csv" class="btn btn-secondary btn-sm">⬇ Scarica sveglie.csv</button>
-                <button type="button" id="btn-copy-alarms" class="btn btn-secondary btn-sm">📋 Copia elenco sveglie</button>
+                <button type="button" id="btn-copy-alarms" class="btn btn-secondary btn-sm">📋 Copia elenco</button>
               </div>
               <div id="alarms-mini-list" class="alarms-mini-list"></div>
             </div>
           </div>
         </div>
 
-        <!-- Controlli Vista Calendario -->
         <div class="calendar-toolbar">
           <div class="month-nav">
             <button type="button" id="btn-prev-month" class="btn btn-icon" aria-label="Mese precedente">◀</button>
@@ -452,14 +437,12 @@
           </div>
           <div class="view-switcher">
             <button type="button" class="view-btn active" data-view="grid">Griglia Mese</button>
-            <button type="button" class="view-btn" data-view="list">Elenco Turni &amp; Sveglie</button>
+            <button type="button" class="view-btn" data-view="list">Elenco Turni &amp; Avvisi</button>
           </div>
         </div>
 
-        <!-- Legenda dinamica -->
         <div id="calendar-legend" class="legend"></div>
 
-        <!-- Vista Griglia -->
         <div id="calendar-grid-view" class="calendar-grid-wrap">
           <div class="calendar-weekdays">
             <div>Lun</div><div>Mar</div><div>Mer</div><div>Gio</div><div>Ven</div><div>Sab</div><div>Dom</div>
@@ -467,12 +450,11 @@
           <div id="calendar-days" class="calendar-days"></div>
         </div>
 
-        <!-- Vista Elenco -->
         <div id="calendar-list-view" class="calendar-list-wrap hidden"></div>
 
         <div class="phase-footer">
-          <button type="button" class="btn btn-ghost" data-goto="3">← Modifica orari o sveglie</button>
-          <button type="button" id="btn-start-over" class="btn btn-secondary">Cambia profilo o schema</button>
+          <button type="button" class="btn btn-ghost" data-goto="3">← Modifica orari o avvisi</button>
+          <button type="button" id="btn-start-over" class="btn btn-secondary">Carica un altro file</button>
         </div>
       </section>
     </main>
