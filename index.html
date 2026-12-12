@@ -368,19 +368,24 @@
 
             <div id="recurrence-info-box" class="recurrence-info-box hidden"></div>
 
-            <div class="hub-options">
+            <div class="hub-options hidden">
               <label class="checkbox-inline">
-                <input type="checkbox" id="opt-include-alarm-events" checked />
-                Includi anche eventi dedicati <strong>"⏰ Sveglia"</strong> all'ora dell'avviso principale (utile per automazioni iPhone/Android)
+                <input type="checkbox" id="opt-include-alarm-events" disabled />
+                Includi anche eventi dedicati <strong>"⏰ Sveglia"</strong> (disabilitato al momento)
               </label>
             </div>
             <div class="hub-actions">
               <button type="button" id="btn-download-ics" class="btn btn-primary btn-lg">
-                ⬇ Scarica Calendario (.ics)
+                ⬇ Scarica Calendario Unico (.ics)
               </button>
-              <button type="button" id="btn-download-alarms-only-ics" class="btn btn-secondary">
-                ⏰ Solo Sveglie (.ics)
-              </button>
+            </div>
+
+            <div id="split-ics-box" class="split-ics-section hidden">
+              <span class="split-ics-label">Oppure scarica <code>.ics</code> separati per tipo di turno (per colorarli diversamente):</span>
+              <div id="split-ics-buttons" class="split-ics-buttons"></div>
+              <p class="split-ics-tip">
+                Su <strong>Google Calendar</strong> o <strong>iPhone</strong> crea un sotto-calendario per ciascun turno (es. <em>Mattina</em> giallo, <em>Pomeriggio</em> blu, <em>Notte</em> viola) e importa ogni file nel rispettivo calendario.
+              </p>
             </div>
           </div>
 

@@ -695,14 +695,36 @@
     lines.push('END:VEVENT');
   }
 
+  /**
+   * Genera un file .ics separato filtrato per uno specifico codice turno (es. solo M, solo P, solo N),
+   * così l'utente può importarlo in sotto-calendari colorati diversamente su Google Calendar / Apple Calendar.
+   */
+  function buildIcsForShiftCode(events, shiftCode, profile, options) {
+    const code = String(shiftCode || '').toUpperCase().trim();
+    const filtered = (events || []).filter((e) => String(e.shiftCode || '').toUpperCase() === code);
+    const opts = Object.assign({}, options || {});
+    const shiftType = opts.shiftType || (filtered[0] ? { name: filtered[0].shiftName, color: filtered[0].shiftColor } : createShiftType(code, 0));
+    const profileLabel = profile ? [profile.cognome, profile.nome].filter(Boolean).join(' ').trim() : '';
+    const calTitle = opts.calendarName || `Turni ${shiftType.name} (${code})${profileLabel ? ' - ' + profileLabel : ''}`;
+
+    return buildIcsContent(filtered, profile, {
+      includeShiftEvents: true,
+      includeAlarmEvents: false,
+      useRecurrence: opts.useRecurrence !== false,
+      calendarName: calTitle,
+      calendarColorHex: opts.calendarColorHex || shiftType.color || null,
+    });
+  }
+
   function buildIcsContent(events, profile, options) {
     const profileLabel = profile ? [profile.cognome, profile.nome].filter(Boolean).join(' ').trim() : '';
     const opts = Object.assign(
       {
         includeShiftEvents: true,
-        includeAlarmEvents: true,
+        includeAlarmEvents: false,
         useRecurrence: true,
         calendarName: profileLabel ? `Turni ${profileLabel}` : 'I miei Turni',
+        calendarColorHex: null,
       },
       options || {}
     );
@@ -715,6 +737,11 @@
       'METHOD:PUBLISH',
       `X-WR-CALNAME:${escapeIcsText(opts.calendarName)}`,
       'X-WR-TIMEZONE:Europe/Rome',
+    ];
+    if (opts.calendarColorHex) {
+      lines.push(`X-APPLE-CALENDAR-COLOR:${String(opts.calendarColorHex).toUpperCase()}`);
+    }
+    lines.push(
       'BEGIN:VTIMEZONE',
       'TZID:Europe/Rome',
       'X-LIC-LOCATION:Europe/Rome',
@@ -732,8 +759,8 @@
       'DTSTART:19701025T030000',
       'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
       'END:STANDARD',
-      'END:VTIMEZONE',
-    ];
+      'END:VTIMEZONE'
+    );
 
     const dtstamp = toIcsUtcNow();
 
@@ -841,6 +868,7 @@
     buildStudentCalendar,
     analyzeScheduleCompression,
     buildIcsContent,
+    buildIcsForShiftCode,
     buildAlarmsJson,
     buildAlarmsCsv,
     parseISODateUTC,

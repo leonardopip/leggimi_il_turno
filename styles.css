@@ -1209,6 +1209,61 @@ body {
   text-overflow: ellipsis;
 }
 
+.split-ics-section {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.split-ics-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.split-ics-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.btn-shift-ics {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-shift-ics:hover {
+  background: var(--surface-alt);
+  transform: translateY(-1px);
+}
+
+.color-swatch-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.split-ics-tip {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-light);
+  line-height: 1.4;
+}
+
 /* Source Tabs & Universal Builders (Phase 1 & 2) */
 .source-tabs {
   display: flex;

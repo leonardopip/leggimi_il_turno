@@ -754,6 +754,7 @@
     }
 
     renderLegend();
+    renderSplitShiftExports();
 
     const monthsSet = new Set();
     for (const a of state.assignments.filter((x) => x.enabled)) {
@@ -773,6 +774,40 @@
 
     renderActiveMonth();
     renderAlarmsMiniList();
+  }
+
+  function renderSplitShiftExports() {
+    const box = $('split-ics-box');
+    const btns = $('split-ics-buttons');
+    if (!box || !btns || !state.calendarResult) return;
+
+    const entries = Object.entries(state.calendarResult.stats.byCode || {}).filter(([, count]) => count > 0);
+    if (entries.length <= 1) {
+      box.classList.add('hidden');
+      btns.innerHTML = '';
+      return;
+    }
+
+    btns.innerHTML = '';
+    for (const [code, count] of entries) {
+      const def = state.shiftTypes[code] || TurniEngine.createShiftType(code, 0);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-shift-ics';
+      btn.innerHTML = `
+        <span class="color-swatch-dot" style="background:${escapeHtml(def.color || '#0f766e')};"></span>
+        <span>⬇ Solo ${escapeHtml(def.name)} (${escapeHtml(code)}) · ${count}</span>
+      `;
+      btn.addEventListener('click', () => {
+        const ics = TurniEngine.buildIcsForShiftCode(state.calendarResult.events, code, state.student, {
+          shiftType: def,
+          useRecurrence: true,
+        });
+        downloadBlob(ics, `turni_${code.toLowerCase()}_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
+      });
+      btns.appendChild(btn);
+    }
+    box.classList.remove('hidden');
   }
 
   function renderLegend() {
@@ -1259,22 +1294,10 @@
       if (!state.calendarResult) return;
       const ics = TurniEngine.buildIcsContent(state.calendarResult.events, state.student, {
         includeShiftEvents: true,
-        includeAlarmEvents: $('opt-include-alarm-events').checked,
+        includeAlarmEvents: false,
         useRecurrence: true,
       });
       downloadBlob(ics, `turni_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
-    });
-
-    $('btn-download-alarms-only-ics').addEventListener('click', () => {
-      if (!state.calendarResult) return;
-      const profileLabel = state.student ? [state.student.cognome, state.student.nome].filter(Boolean).join(' ') : '';
-      const ics = TurniEngine.buildIcsContent(state.calendarResult.events, state.student, {
-        includeShiftEvents: false,
-        includeAlarmEvents: true,
-        useRecurrence: true,
-        calendarName: profileLabel ? `Sveglie ${profileLabel}` : 'Sveglie Turni',
-      });
-      downloadBlob(ics, `sveglie_${safeFileSlug(state.student)}.ics`, 'text/calendar;charset=utf-8');
     });
 
     $('btn-download-json').addEventListener('click', () => {
